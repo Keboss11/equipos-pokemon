@@ -12,6 +12,8 @@ Cada Pokémon tiene su ficha: dónde sale y con qué probabilidad, si es difíci
 
 - `datos.js`: qué hay en cada juego. Se genera con `node tools/generar-datos.mjs` (Node 22 o superior).
 - `guia/`: una guía por juego, que se carga al abrirlo. Se genera con `node tools/generar-guia.mjs`.
+- `tools/guia/objetos.mjs`: dónde, cómo y cuándo se consigue cada objeto de evolución. Los sitios vienen de `objetos.json`, que genera `leer-objetos.py`.
+- `guia/arboles.js`: planos con los árboles de Golpe Cabeza y qué decide cada uno según el ID de entrenador. Se genera con `python tools/guia/arboles.py`, a partir de los desensamblados de [pret](https://github.com/pret).
 - `tools/guia/trucos.mjs`: los trucos, escritos a mano. Es el sitio donde añadir o corregir uno.
 - `tools/guia/textos.mjs`: traducciones y zonas de postgame.
 

@@ -5,12 +5,13 @@
 import fs from 'node:fs';
 import * as X from './guia/textos.mjs';
 import {JUEGO, NOTAS, EVOLUCIONES} from './guia/trucos.mjs';
+import * as O from './guia/objetos.mjs';
 const CACHE = process.argv[2] || '.cache-guia';
 fs.mkdirSync(CACHE + '/csv', {recursive: true}); fs.mkdirSync(CACHE + '/px', {recursive: true});
 const bajar = async (ruta, url) => { if (!fs.existsSync(ruta)) { const r = await fetch(url); if (!r.ok) throw Error(url + ' ' + r.status); fs.writeFileSync(ruta, await r.text()); } return fs.readFileSync(ruta, 'utf8'); };
 const csv = async f => { const t = (await bajar(`${CACHE}/csv/${f}.csv`, `https://raw.githubusercontent.com/PokeAPI/pokeapi/master/data/v2/csv/${f}.csv`)).trim().split(/\r?\n/); const h = t[0].split(','); return t.slice(1).map(l => { const v = l.split(','); return Object.fromEntries(h.map((k, i) => [k, v[i]])); }); };
-const [enc, slots, meths, cvals, cmap, areas, locs, locNames, evos, trigs, items, itemNames, moves, moveNames, pokemon, species, spNames, forms] = await Promise.all(
-  ['encounters','encounter_slots','encounter_methods','encounter_condition_values','encounter_condition_value_map','location_areas','locations','location_names','pokemon_evolution','evolution_triggers','items','item_names','moves','move_names','pokemon','pokemon_species','pokemon_species_names','pokemon_forms'].map(csv));
+const [enc, slots, meths, cvals, cmap, areas, locs, locNames, evos, trigs, items, itemNames, moves, moveNames, pokemon, species, spNames, forms, llevan] = await Promise.all(
+  ['encounters','encounter_slots','encounter_methods','encounter_condition_values','encounter_condition_value_map','location_areas','locations','location_names','pokemon_evolution','evolution_triggers','items','item_names','moves','move_names','pokemon','pokemon_species','pokemon_species_names','pokemon_forms','pokemon_items'].map(csv));
 globalThis.window = {}; await import('../datos.js?' + Date.now());
 const {games, mons} = window.DATOS;
 const avisos = new Set(), avisa = t => avisos.add(t);
@@ -64,7 +65,7 @@ const HORA = {day:'de día', night:'de noche', dusk:'al atardecer', 'full-moon':
 const ETIQUETA = {cambio:'Intercambio', objeto:'Objeto', amistad:'Amistad', movimiento:'Movimiento', lugar:'Lugar especial', hora:'Hora', especial:'Condición especial', azar:'Azar'};
 function filaEvo(e, za) {
   const t = TR[e.evolution_trigger_id].identifier, tags = new Set, p = [];
-  const obj = i => (tags.add('objeto'), itemES[i]);
+  const pide = new Set, obj = i => (tags.add('objeto'), pide.add(IT[i].identifier), itemES[i]);
   if (t === 'trade') { tags.add('cambio'); p.push('Por intercambio' + (e.held_item_id ? ` llevando ${obj(e.held_item_id)}` : '')); }
   else if (t === 'use-item') p.push(`Usando ${obj(e.trigger_item_id)}`);
   else {
@@ -80,34 +81,35 @@ function filaEvo(e, za) {
   if (e.time_of_day) { tags.add('hora'); p.push(HORA[e.time_of_day] || ''); }
   if (e.gender_id) p.push(e.gender_id === '1' ? '(solo hembras)' : '(solo machos)');
   if (e.needs_overworld_rain === '1') { tags.add('especial'); p.push('con lluvia'); }
-  return {t: p.filter(Boolean).join(' '), g: [...tags]};
+  return {t: p.filter(Boolean).join(' '), g: [...tags], o: [...pide]};
 }
 const evoDe = {}; for (const e of evos) (evoDe[e.evolved_species_id] ??= []).push(e);
 function evolucion(sprite, g) {
   const sp = mons[sprite].s, vg = VG[g.k], gen = g.g;
   const mano = EVOLUCIONES.find(([j, s]) => j && j.includes(g.k) && s === SP[sp].identifier) || EVOLUCIONES.find(([j, s]) => !j && s === SP[sp].identifier);
   let filas = (evoDe[sp] || []).filter(e => VGGEN(+e.version_group_id) <= gen && +e.version_group_id <= vg);
-  if (mano && filas.length) return {t: texto(mano[2]), g: mano[3]};
+  if (mano && filas.length) return {t: texto(mano[2]), g: mano[3], o: [...mano[2].matchAll(/@o\(([^)]+)\)/g)].map(m => m[1])};
   const conForma = filas.filter(e => e.evolved_pokemon_form_id && formPk[e.evolved_pokemon_form_id] === sprite);
   filas = conForma.length ? conForma : filas.filter(e => !e.evolved_pokemon_form_id || (formPk[e.evolved_pokemon_form_id] ?? 0) < 10000 && sprite < 10000);
   if (!filas.length) return null;
   const propios = {23: v => v === 23, 24: v => v === 24 || v === 31, 30: v => v === 31, 31: v => v === 31};
-  const validas = filas.filter(e => { const v = +e.version_group_id; return !propios[v] || propios[v](vg); });
+  const validas = filas.filter(e => { const v = +e.version_group_id; if (vg === 23 && e.trigger_item_id && IT[e.trigger_item_id].identifier === 'ice-stone') return false; // está programada, pero no se consigue
+    return !propios[v] || propios[v](vg); });
   const enSitio = validas.filter(e => e.location_id && (LUGAR_EVO[e.version_group_id] || []).includes(vg));
   let resto = validas.filter(e => !e.location_id);
   if (resto.length) {
     // Solo la regla más reciente; en Arceus y Z-A, y en los remakes, las suyas propias van además.
-    const deJuego = resto.filter(e => +e.version_group_id === vg || (vg === 31 && [24, 30, 31].includes(+e.version_group_id)));
-    const clasicas = resto.filter(e => !propios[e.version_group_id]);
+    const deJuego = resto.filter(e => +e.version_group_id === vg || (vg === 31 && [30, 31].includes(+e.version_group_id)));
+    let clasicas = resto.filter(e => !propios[e.version_group_id]); if (!clasicas.length && !deJuego.length) clasicas = resto;
     const ult = Math.max(...clasicas.map(e => +e.version_group_id));
     const base = clasicas.filter(e => +e.version_group_id === ult);
     resto = vg === 24 && deJuego.length ? deJuego : [...base, ...deJuego.filter(e => !base.includes(e))];
   }
   const usa = [...enSitio, ...resto];
-  if (!usa.length) return validas.length || filas.some(e => e.location_id) ? {t: 'En este juego no hay forma de evolucionarlo: hay que hacerlo en otro y traerlo', g: ['fuera']} : filas.length ? filaEvo(filas[0]) : null;
+  if (!usa.length) return validas.length || filas.some(e => e.location_id) ? {t: 'En este juego no hay forma de evolucionarlo: hay que hacerlo en otro y traerlo', g: ['fuera'], o: []} : filas.length ? filaEvo(filas[0]) : null;
   const vistas = new Map(); for (const e of usa) { const f = filaEvo(e); if (!vistas.has(f.t)) vistas.set(f.t, f); }
   const v = [...vistas.values()];
-  return {t: v.map((f, i) => i ? f.t[0].toLowerCase() + f.t.slice(1) : f.t).join(', o '), g: [...new Set(v.flatMap(f => f.g))]};
+  return {t: v.map((f, i) => i ? f.t[0].toLowerCase() + f.t.slice(1) : f.t).join(', o '), g: [...new Set(v.flatMap(f => f.g))], o: [...new Set(v.flatMap(f => f.o))]};
 }
 
 // ---------- Encuentros ----------
@@ -137,6 +139,8 @@ const totales = {}, sinHora = e => (cond[e.id] || []).filter(c => !X.CONDICION_N
 const claveT = e => [e.version_id, e.location_area_id, SL[e.encounter_slot_id].encounter_method_id, sinHora(e)].join('|');
 for (const e of enc) { const t = totales[claveT(e)] ??= {fijo: 0, por: {}}, r = +SL[e.encounter_slot_id].rarity || 0, h = (cond[e.id] || []).filter(c => ['hora', 'estacion'].includes(dimDe[c])); if (h.length) for (const x of h) t.por[x] = (t.por[x] || 0) + r; else t.fijo += r; }
 const factor = e => { if (/friend-safari|backlot/.test(sinHora(e))) return 1; const t = totales[claveT(e)], T = t.fijo + Math.max(0, ...Object.values(t.por)); return T > 102 ? 100 / T : 1; };
+/** Juegos en los que la Supercaña no se consigue hasta pasarse la Liga. */
+const SUPER_POST = /^(oro|plata|cristal|diamante$|perla$|platino|negro|blanco)/;
 const TIPOS_AGUA = new Set(Object.values(mons).filter(m => m.t.includes(11)).map(m => m.s).concat(['dhelmise', 'dratini', 'dragonair'].map(x => spId[x])));
 function encuentros(g) {
   // clave: especie → área|método|condiciones fijas → { dim: valor } → suma
@@ -146,6 +150,8 @@ function encuentros(g) {
     // En Alola la fuente llama «burbujas» también a los arbustos, la arena y las sombras que se mueven.
     const seco = /bubbling/.test(metF) && /^(sol|luna|ultra)/.test(g.k) && !TIPOS_AGUA.has(+PK[e.pokemon_id].species_id), met = seco ? metF.replace('bubbling-spots', 'emboscada').replace('bubbling-spot', 'emboscada') : metF; if (X.METODOS_FUERA.has(met)) continue;
     if (!X.METODOS[met]) { avisa('método: ' + met); continue; }
+    // Tienen lista de Pokémon, pero en el mapa no hay ningún árbol al que golpear
+    if (g.g === 2 && /^headbutt/.test(met) && /^(johto-route-4[56]|blackthorn-city)$/.test(LO[AR[e.location_area_id].location_id].identifier)) continue;
     const cs = (cond[e.id] || []).filter(c => !X.CONDICION_NULA.has(c));
     const dims = {}, fijas = []; for (const c of cs) if (dimDe[c]) (dims[dimDe[c]] ??= []).push(c); else fijas.push(c);
     const l = LO[AR[e.location_area_id].location_id].identifier, pk = +e.pokemon_id, sp = +PK[pk].species_id;
@@ -176,7 +182,7 @@ function encuentros(g) {
       for (const f of fs_) {
         const c = [...Object.entries(f.d).map(([d, s]) => { const v = ORDEN_DIM(d).filter(x => s.has(x)).map(x => X.DIMENSIONES[d][x]); const lista = v.length > 1 ? v.slice(0, -1).join(', ') + (d === 'hora' ? ' y ' : ' o ') + v.at(-1) : v[0]; return ({hora: 'de ', estacion: 'en ', tiempo: 'con ', semana: 'los '})[d] + lista; }), ...new Set(o.fijas.map(condTexto).filter(Boolean))];
         const mia = formaDe(o.pk), suya = mons[g.sprites[sp]]?.f || ''; if (mia !== suya) c.push(mia ? `forma ${mia}` : 'forma original');
-        const post = o.fijas.some(x => X.CONDICION_POST.has(x) && !(x === 'defeated-ghetsis' && false)) || (g.g === 4 && !/heartgold|soulsilver/.test(g.k) && o.fijas.includes('swarm-yes')) || (/^(negro|blanco)/.test(g.k) && o.fijas.includes('swarm-yes')) || !!X.ZONA_POST[g.k]?.(o.l);
+        const post = o.fijas.some(x => X.CONDICION_POST.has(x) && !(x === 'defeated-ghetsis' && false)) || (g.g === 4 && !/heartgold|soulsilver/.test(g.k) && o.fijas.includes('swarm-yes')) || (/^(negro|blanco)/.test(g.k) && o.fijas.includes('swarm-yes')) || !!X.ZONA_POST[g.k]?.(o.l) || (/^super-rod/.test(o.met) && SUPER_POST.test(g.k));
         if (o.dlc) c.push(o.dlc);
         filas.push({z: lugar(o.l), l: o.l, met: o.met, dlc: !!o.dlc, r: SIN_PCT.has(o.met) || (/^lets-go/.test(g.k) && f.r >= 100) ? 0 : Math.min(100, Math.max(1, Math.round(f.r))), a: f.a, b: f.b, c: c.join('; '), post});
       }
@@ -194,6 +200,7 @@ const CONCURSO = {caterpie:20,weedle:20,metapod:10,kakuna:10,butterfree:5,beedri
 const NIVEL = {caterpie:[7,18],weedle:[7,18],metapod:[9,18],kakuna:[9,18],butterfree:[12,15],beedrill:[12,15],venonat:[10,16],paras:[10,17],scyther:[13,14],pinsir:[13,14]};
 const A_MANO = [
   ...Object.entries(CONCURSO).map(([s, r]) => [['oro','plata','cristal'], s, 'national-park', 'walk', r, ...NIVEL[s], 'En el Concurso de Captura de Bichos: martes, jueves y sábados']),
+  [['escarlata','purpura'], 'ursaluna', 'px:Timeless Woods', 'static', 100, 70, 70, 'Forma Luna Carmesí, en la historia de La máscara turquesa'],
   [['x','y'], 'aerodactyl', 'glittering-cave', 'gift', 100, 20, 20, 'Reviviendo el Ámbar Viejo, que sale con Golpe Roca'],
 ];
 // ---------- Juegos que PokéAPI no cubre ----------
@@ -253,6 +260,52 @@ const sueltas = [], noEsta = [];
 /** Frases sueltas de Serebii: [patrón, lugar, cómo, tipo, postgame]. */
 const FRASES = JSON.parse(fs.readFileSync(new URL('./guia/serebii-frases.json', import.meta.url))).map(([r, ...x]) => [new RegExp(r, 'i'), ...x]);
 
+// ---------- Objetos ----------
+const OBJ = JSON.parse(fs.readFileSync(new URL('./guia/objetos.json', import.meta.url)));
+const PXOBJ = {'diamante-brillante': ['bdsp', 'hgss'], 'perla-reluciente': ['bdsp', 'hgss'], arceus: ['la'], za: ['za', 'xy'], 'lets-go-pikachu': ['gg'], 'lets-go-eevee': ['gg']};
+const trocea = s => { const o = []; let n = 0, a = ''; for (const c of s) { if (c === '(') n++; if (c === ')') n--; if (c === ',' && n <= 0) { o.push(a); a = ''; } else a += c; } o.push(a); return o.map(x => x.trim()).filter(Boolean); };
+const aplica = (v, m) => typeof v === 'function' ? v(...m) : v;
+function sitioObj(n, g) {
+  let m; if (m = n.match(/^Route (\d+)$/)) return 'Ruta ' + m[1];
+  if (O.SITIOS_OBJ[n]) return O.SITIOS_OBJ[n];
+  if (m = n.match(/^(South|North|East|West) Province Area (\w+)$/)) return pxES(`${m[1]} Province (Area ${m[2]})`, ['sv']);
+  const l = locs.find(x => +x.region_id <= 9 && norm(locEN[x.id] || '') === norm(n) && +x.region_id === (/^rojo|^azul|^amar|^verde|^lets/.test(g.k) ? 1 : g.g));
+  const r = pxES(n, PXOBJ[g.k] || PREFIERE[g.g]) || (l && lugar(l.identifier)); if (r) return r.replace(/\s*\[.*?\]/g, '').trim();
+  avisa(`objeto, sitio: ${g.k} ${n}`); return n;
+}
+const LLEVAN_SER = {'diamante-brillante': 'bdsp', 'perla-reluciente': 'bdsp', espada: 'swsh', escudo: 'swsh', escarlata: 'sv', purpura: 'sv', arceus: 'la'};
+/** Filas [lugar, cómo, cuándo, tienda]. «Cuándo»: número de medallas, 9 si es postgame, o un texto. */
+function objeto(it, g) {
+  const filas = new Map, pon = (z, c, q, t) => { const k = z + '|' + c; if (!filas.has(k)) filas.set(k, [z, c, q ?? '', t ? 1 : 0]); };
+  for (const [js, i, z, c, q] of O.MAS) if (i === it && js.includes(g.k)) pon(z, c, q);
+  if (!O.SIN_SEREBII.includes(g.k)) for (const [js, tipo, lineas] of OBJ[it.replace(/-/g, '')] || (avisa('objeto sin ficha: ' + it), [])) {
+    if (tipo === 'lleva') continue;
+    const cab = js.join('/'), suyos = O.GRUPOS[cab]; if (!suyos) { if (!/walker|Revolution|Gold/.test(cab)) avisa('juegos: ' + cab); continue; } if (!suyos.includes(g.k)) continue;
+    const dlc = O.DLC[cab];
+    for (let l of lineas) {
+      l = l.replace(/^(Johto|Kanto): ?/, '').replace(/(\S)Space-time Distortion Items$/, '$1'); if (/^(Carried by|Space-time Distortion Items)/.test(l)) continue;
+      const entera = O.LINEAS_OBJ.find(([r]) => r.test(l));
+      for (const p of entera ? [l] : trocea(l)) {
+        const f = O.LINEAS_OBJ.find(([r]) => r.test(p));
+        if (f) { const m = p.match(f[0]), q = aplica(f[3], m); pon(aplica(f[1], m), aplica(f[2], m), dlc || (/^\d$/.test(q) ? +q : q)); continue; }
+        const [, n, nota] = p.match(/^(.*?)\s*(?:\((.*)\))?$/); if (spId[n.toLowerCase()]) continue;
+        let invierno = false, sitio = n.replace(/ Winter Only$/, () => (invierno = true, '')); if (!sitio) continue;
+        let c = tipo === 'tienda' ? 'En la tienda' : 'En el suelo', post = false;
+        if (nota) { const x = O.NOTAS_OBJ.find(([r]) => r.test(nota)); if (x) { c = aplica(x[1], nota.match(x[0])); post = !!x[2]; } else { avisa('nota: ' + nota); c = nota; } }
+        if (invierno) c += ', solo en invierno';
+        if (g.k === 'escarlata' && /Violet/.test(p) || g.k === 'purpura' && /Scarlet/.test(p)) continue;
+        const kita = /^(escarlata|purpura)$/.test(g.k) && /Apple Hills|Crystal Pool|Fellhorn|Infernal Pass|Kitakami|Mossfell|Oni|Paradise Barrens|Timeless|Wistful/.test(sitio) ? 'DLC La máscara turquesa' : /^(escarlata|purpura)$/.test(g.k) && /Blueberry|Chilling|Biome/.test(sitio) ? 'DLC El disco índigo' : null;
+        pon(sitioObj(sitio, g), c, dlc || kita || (post ? 9 : O.CUANDO[g.k]?.[sitio]), tipo === 'tienda');
+      }
+    }
+  }
+  const orden = q => q === 9 ? 100 : typeof q === 'number' ? q : /^DLC/.test(q) ? 90 : /isla/.test(q) ? parseInt(q.match(/\d/)) * 2 : 50;
+  const lleva = O.SIN_SEREBII.includes(g.k) ? (O.LLEVAN_G2[it] || []).filter(s => g.sprites[s]).map(s => [g.sprites[s], 2])
+    : LLEVAN_SER[g.k] ? (OBJ[it.replace(/-/g, '')] || []).filter(x => x[1] === 'lleva' && x[0][0] === LLEVAN_SER[g.k]).flatMap(x => x[2]).map(([n, r]) => [g.sprites[spId[n.toLowerCase().replace(/[^a-z0-9]+/g, '-')]], r]).filter(x => x[0])
+    : VERS[g.k] ? [...new Map(llevan.filter(x => VERS[g.k].includes(+x.version_id) && +x.item_id === +itemBy[it] && g.sprites[PK[x.pokemon_id].species_id]).map(x => [g.sprites[PK[x.pokemon_id].species_id], +x.rarity]))] : [];
+  return [[...filas.values()].sort((a, b) => orden(a[2]) - orden(b[2]) || b[3] - a[3]), lleva.sort((a, b) => b[1] - a[1])];
+}
+
 // ---------- Dificultad ----------
 const SUBE = {facil: 'normal', normal: 'dificil', dificil: 'muydificil', muydificil: 'muydificil'};
 function dificultad(filas) {
@@ -274,7 +327,7 @@ fs.mkdirSync('guia', {recursive: true}); const resumen = [];
 for (const g of games) {
   const lista = [...g.r, ...g.x]; g.sprites = Object.fromEntries(lista.map(i => [mons[i].s, i]));
   const enc_ = VERS[g.k] ? encuentros(g) : deSerebii(g);
-  for (const [js, s, l, met, r, a, b, c] of A_MANO) if (js.includes(g.k)) (enc_[spId[s]] ??= []).push({z: lugar(l), l, met, r, a, b, c, post: false});
+  for (const [js, s, l, met, r, a, b, c] of A_MANO) if (js.includes(g.k)) (enc_[spId[s]] ??= []).push({z: l.startsWith('px:') ? pxES(l.slice(3)) : lugar(l), l, met, r, a, b, c, post: false});
   if (g.g === 4) for (const f of enc_[446] || []) if (f.met === 'honey-tree') f.r = 1;
   if (SERF[g.k]) { const extra = deSerebii(g, SERF[g.k]); for (const s in extra) if (!enc_[s]?.length) enc_[s] = extra[s]; }
   const postSp = new Set((X.ESPECIE_POST[g.k] || '').split(' ').filter(Boolean).map(s => { if (!spId[s]) throw Error(s); return spId[s]; }));
@@ -296,9 +349,12 @@ for (const g of games) {
     const de = baja.find(a => ficha[a].f.some(x => !x.post)) || baja.find(a => ficha[a].f.length); if (!de) continue;
     const inc = g.g >= 3 && g.g <= 8 && INCIENSO[mons[i].s] && !(g.g === 3 && ![298, 360].includes(mons[i].s)); ficha[i].huevo = {de, inc: inc ? itemES[itemBy[INCIENSO[mons[i].s]]] : ''};
   }
+  // Objetos: qué hace falta, dónde está y si se puede tener antes de acabar la historia
+  const datosObj = {}; for (const i of lista) for (const it of ficha[i].evo?.o || []) datosObj[it] ??= (([fs_, ll]) => [fs_, ll.filter(([h]) => ficha[h].f.some(x => ['salvaje', 'raro', 'incursion'].includes(x.tipo)))])(objeto(it, g));
+  const objAntes = (x, s) => !x.evo?.o?.length || /, o /.test(x.evo.t) || x.evo.o.every(it => { const [f, ll] = datosObj[it]; return (!f.length && !ll.length) || f.some(r => r[2] !== 9) || ll.some(([h]) => s.has(h)); });
   // ¿Se consigue antes de acabar la historia? Se propaga por evolución y crianza.
   const antes = new Set, alguna = new Set; for (const i of lista) { if (ficha[i].f.some(x => !x.post)) antes.add(i); if (ficha[i].f.length) alguna.add(i); }
-  for (let cambia = true; cambia;) { cambia = false; for (const i of lista) for (const s of [antes, alguna]) if (!s.has(i)) { const x = ficha[i]; const ok = (x.pre && s.has(x.pre) && !x.evo?.g.includes('fuera') && !(postSp.has(mons[i].s) && s === antes)) || (x.huevo && s.has(x.huevo.de) && !(s === antes && /^rojo-fuego|^verde-hoja/.test(g.k))); if (ok) { s.add(i); cambia = true; } } }
+  for (let cambia = true; cambia;) { cambia = false; for (const i of lista) for (const s of [antes, alguna]) if (!s.has(i)) { const x = ficha[i]; const ok = (x.pre && s.has(x.pre) && !x.evo?.g.includes('fuera') && !(postSp.has(mons[i].s) && s === antes) && (s !== antes || objAntes(x, s))) || (x.huevo && s.has(x.huevo.de) && !(s === antes && /^rojo-fuego|^verde-hoja/.test(g.k))); if (ok) { s.add(i); cambia = true; } } }
   const nota = {}; for (const [js, sps, t] of NOTAS) if (js.includes(g.k)) for (const s of sps.split(' ')) { if (!spId[s]) throw Error('Especie: ' + s); const i = g.sprites[spId[s]]; if (i) (nota[i] ??= []).push(texto(t)); }
   const tabla = [], ti = new Map, T = s => { if (!ti.has(s)) { ti.set(s, tabla.length); tabla.push(s); } return ti.get(s); };
   const p = {}, sin = [];
@@ -313,8 +369,11 @@ for (const g of games) {
     if (x.a.length) o.a = x.a; if (x.huevo && !x.f.some(y => !y.post) && alguna.has(x.huevo.de)) o.h = [x.huevo.de, x.huevo.inc];
     if (nota[i]) o.n = nota[i]; p[i] = o;
   }
+  const objs = {}, sinObj = []; for (const i of lista) if (ficha[i].evo?.o?.length) p[i].e.push(ficha[i].evo.o.map(it => itemES[itemBy[it]]));
+  for (const [it, d] of Object.entries(datosObj)) { objs[itemES[itemBy[it]]] = d; if (!d[0].length && !d[1].length) sinObj.push(it); }
+  if (sinObj.length) avisa(`sin origen en ${g.k}: ${sinObj.join(', ')}`);
   const j = JUEGO.filter(([js]) => js.includes(g.k)).map(([, t]) => texto(t));
-  const sal = `// Generado por tools/generar-guia.mjs\n(window.GUIA=window.GUIA||{})[${JSON.stringify(g.k)}]=${JSON.stringify({t: tabla, j, p})};\n`;
+  const sal = `// Generado por tools/generar-guia.mjs\n(window.GUIA=window.GUIA||{})[${JSON.stringify(g.k)}]=${JSON.stringify({t: tabla, j, o: objs, p})};\n`;
   fs.writeFileSync(`guia/${g.k}.js`, sal); resumen.push(`${g.k.padEnd(20)} ${String(lista.length).padStart(3)} fichas ${(sal.length / 1024).toFixed(0).padStart(4)} KB, sin datos ${sin.length}: ${sin.slice(0, 40).join(' ')}`);
 }
 console.log(resumen.join('\n')); console.log('\nAVISOS', avisos.size, '\n' + [...avisos].slice(0, 400).join('\n')); console.log('\nSEGÚN SEREBII NO ESTÁN', noEsta.length, '\n' + noEsta.join('\n')); if (sueltas.length) { const u = {}; for (const [k, s, t] of sueltas) (u[t] ??= []).push(k + ':' + s); fs.writeFileSync(CACHE + '/sueltas.txt', Object.entries(u).map(([t, l]) => `${t}\t${l.length}\t${l.slice(0, 4).join(' ')}`).join('\n')); console.log('frases sueltas', Object.keys(u).length); }

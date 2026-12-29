@@ -54,7 +54,65 @@ const ficha = id => window.GUIA?.[g.k]?.p[id];
 /** ¿Hace falta otro jugador? Si no se encuentra tal cual, se mira toda su cadena. */
 const pideCambio = id => { for (let f = ficha(id); f && !f.r; f = f.e[0] && ficha(f.e[0])) { if (!f.e) return false; if (f.e[2].includes('Intercambio') && !/, o usando/.test(f.e[1])) return true; } return false; };
 const etiqueta = id => { const f = ficha(id); return f ? DIF[f.d] : null; };
+// ---------- Árboles que dependen del ID de entrenador ----------
+const CON_ARBOLES = ['oro', 'plata', 'cristal', 'oro-heartgold', 'plata-soulsilver'], CON_MIEL = ['diamante', 'perla', 'platino'];
+/** Orden interno de los árboles de miel. */
+const MIEL = ['Ruta 205 (sur)', 'Ruta 205 (norte)', 'Ruta 206', 'Ruta 207', 'Ruta 208', 'Ruta 209', 'Ruta 210 (sur)', 'Ruta 210 (norte)', 'Ruta 211 (este)', 'Ruta 212 (norte)', 'Ruta 212 (sur)', 'Ruta 213', 'Ruta 214', 'Ruta 215', 'Ruta 218', 'Ruta 221', 'Ruta 222', 'Valle Eólico', 'Bosque Vetusto (exterior)', 'Forja Fuego (exterior)', 'Prado Aromaflor'];
+let ids = {};
+try { ids = JSON.parse(localStorage.getItem('id-entrenador')) || {}; } catch {}
+const idDe = () => /^\d{1,5}$/.test(ids[g.k] || '') && +ids[g.k] < 65536 ? +ids[g.k] : null;
+// Reglas de HeartGold y SoulSilver: por cada número de árboles, qué es cada uno según el último dígito. C común, R raro, - vacío.
+const TABLA = {1: ['C','R','C','R','C','R','C','R','C','R'], 2: ['CR','RC','CR','RC','CR','RC','CR','RC','CR','RC'], 3: ['CR-','C-R','RC-','R-C','-CR','-RC','CR-','C-R','RC-','R-C'], 4: ['-CCR','R-CC','RR-C','CRR-','CCRR','-CRC','R-CR','CR-C','RCR-','CRCR'], 5: ['-CCRR','R-CCR','RR-CC','CRR-C','CCRR-','-CRCR','R-CRC','CR-CR','RCR-C','CRCR-']};
+/** Árboles de una zona con su probabilidad de dar a esa especie con un golpe. */
+function arbolesDe(z, sp, id, J) {
+  const pct = l => (l || []).reduce((n, [s, p]) => n + (s === sp ? p : 0), 0), dig = id === null ? null : id % 10;
+  if (J.f === 2) { const [c, r] = J.listas[z.l].map(pct); return z.a.map(([x, y, q], i) => { const d = dig === null ? null : (q - dig + 10) % 10, clase = d === null ? '' : d === 0 ? 'especial' : d < 5 ? 'normal' : 'malo'; return {n: i + 1, c: [[x, y]], clase, p: d === null ? 0 : d === 0 ? r * .8 : c * (d < 5 ? .5 : .1)}; }); }
+  const t = Math.min(5, z.a.length), [c, r, s] = z.m.map(pct);
+  return [...z.a.map((cel, i) => { const k = dig === null ? '' : TABLA[t][dig][i % 5]; return {n: i + 1, c: cel, clase: {C: 'común', R: 'raro', '-': 'vacío'}[k] || '', p: k === 'C' ? c : k === 'R' ? r : 0}; }), ...z.s.map((cel, i) => ({n: z.a.length + i + 1, c: cel, clase: 'secreto', p: dig === null ? 0 : s}))];
+}
+const saleEn = (z, sp, J) => (J.f === 2 ? J.listas[z.l] : z.m).some(l => (l || []).some(([s]) => s === sp));
+const num = p => p >= 10 || Number.isInteger(p) ? Math.round(p) : String(Math.round(p * 10) / 10).replace('.', ',');
+let zonaVista = 0;
+function pintarArboles(id) {
+  const caja = dlg.querySelector('#arboles'); if (!caja) return; const sp = mons[id].s, tid = idDe();
+  const campo = `<label class="id-campo">Tu número de ID en Pokémon ${esc(g.n)}<input id="id-tid" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="Por ejemplo, 24513" value="${esc(ids[g.k] || '')}"></label>`;
+  const enfocado = document.activeElement?.id === 'id-tid', poner = h => { const viejo = caja.querySelector('#id-tid'); if (!viejo) caja.innerHTML = `<h3>Tus árboles</h3>${campo}<div class="arb"></div>`; caja.querySelector('.arb').innerHTML = h; if (enfocado) caja.querySelector('#id-tid').focus({preventScroll: true}); };
+  if (tid === null) return poner(`<p class="nota">${ids[g.k] ? 'El ID es un número de 5 cifras, hasta 65535.' : 'Está en tu tarjeta de entrenador. Con él te digo los árboles exactos de tu partida.'}</p>`);
+  if (CON_MIEL.includes(g.k)) {
+    const a = (tid >> 8) % 21; let b = (tid & 255) % 21; if (a === b) b = (b + 1) % 21;
+    return poner(`<p>En tu partida, Munchlax puede salir en estos dos árboles de miel:</p><ul class="mieles"><li><strong>${MIEL[a]}</strong></li><li><strong>${MIEL[b]}</strong></li></ul><p class="nota">Hay otros dos, pero dependen de un ID secreto que el juego no enseña. Aun en estos, Munchlax sale un 1 % de las veces.</p>`);
+  }
+  const J = window.ARBOLES[g.k], zonas = J.zonas.filter(z => saleEn(z, sp, J)).map(z => { const l = arbolesDe(z, sp, tid, J), m = Math.max(0, ...l.map(x => x.p)); return {z, l, m, top: l.filter(x => x.p === m && m > 0)}; }).filter(x => x.m > 0);
+  if (!zonas.length) return poner('<p class="nota">Con tu ID no hay ningún árbol que lo dé en este juego.</p>');
+  const mejor = Math.max(...zonas.map(x => x.m)); zonas.sort((a, b) => (a.z.p || 0) - (b.z.p || 0) || b.m - a.m || b.top.length - a.top.length); zonaVista = Math.min(zonaVista, zonas.length - 1); const v = zonas[zonaVista];
+  const lista = x => x.top.map(t => t.n).join(', ');
+  poner(`<p>Tu ID acaba en <strong>${tid % 10}</strong>. Estos son los mejores árboles de tu partida para ${esc(mons[id].n)}. Pulsa una zona para ver el plano.</p>
+    <div class="zonas">${zonas.map((x, i) => `<button data-zona="${i}" aria-pressed="${i === zonaVista}"><strong>${esc(x.z.z)}${x.z.p ? ' <i>Postgame</i>' : ''}</strong><span>${x.top.length === 1 ? 'Árbol' : 'Árboles'} ${lista(x)}</span><em>${num(x.m)} % por golpe</em></button>`).join('')}</div>
+    <h4>${esc(v.z.z)}: ${v.top.length === 1 ? 'árbol' : 'árboles'} ${lista(v)}</h4>
+    <div class="plano" tabindex="0" role="img" aria-label="Plano de ${esc(v.z.z)} con los árboles ${lista(v)} marcados"><canvas></canvas></div>
+    <p class="leyenda"><span><i style="background:#d8332a"></i>Tus árboles</span><span><i style="background:#2f7d43"></i>Otros árboles golpeables</span><span><i style="background:#a9dba0"></i>Hierba alta</span><span><i style="background:#8fc1ea"></i>Agua</span><span><i style="background:#7a4a2a"></i>Puerta</span></p>
+    ${v.z.c && Object.keys(v.z.c).length ? `<p class="nota">${Object.entries(v.z.c).map(([d, n]) => ({n: 'Al norte', s: 'Al sur', e: 'Al este', w: 'Al oeste'})[d] + ': ' + n).join('. ')}.</p>` : ''}`);
+  dibujar(caja.querySelector('canvas'), v);
+}
+function dibujar(cv, {z, l, top}) {
+  const C = 18, e = window.devicePixelRatio || 1, t = z.t.replace(/(\d+)(\D)/g, (_, n, c) => c.repeat(+n)), COL = {'.': '#efe6cd', '#': '#b9c4b4', '"': '#a9dba0', '~': '#8fc1ea', v: '#d9c79b', D: '#7a4a2a', c: '#6fae5e', T: '#9fb39a'};
+  cv.width = z.w * C * e; cv.height = z.h * C * e; cv.style.width = z.w * C + 'px'; cv.style.height = z.h * C + 'px';
+  const x = cv.getContext('2d'); x.scale(e, e);
+  for (let i = 0; i < t.length; i++) { x.fillStyle = COL[t[i]]; x.fillRect(i % z.w * C, Math.floor(i / z.w) * C, C, C); }
+  x.textAlign = 'center'; x.textBaseline = 'middle';
+  const centro = a => [a.c.reduce((n, c) => n + c[0], 0) / a.c.length * C + C / 2, a.c.reduce((n, c) => n + c[1], 0) / a.c.length * C + C / 2];
+  for (const a of l) if (!top.includes(a)) { x.fillStyle = '#2f7d43'; for (const [cx, cy] of a.c) { x.beginPath(); x.arc(cx * C + C / 2, cy * C + C / 2, C / 2 - 2, 0, 7); x.fill(); } }
+  for (const a of top) { x.fillStyle = '#d8332a'; for (const [cx, cy] of a.c) x.fillRect(cx * C, cy * C, C, C); }
+  for (const a of top) { const [cx, cy] = centro(a); x.fillStyle = '#fff'; x.font = '700 13px Barlow, sans-serif'; x.fillText(a.n, cx, cy + 1); }
+  const p = cv.parentElement, [cx, cy] = centro(top[0]); p.scrollLeft = cx - p.clientWidth / 2; p.scrollTop = cy - p.clientHeight / 2;
+}
+const llevaArboles = id => CON_MIEL.includes(g.k) ? mons[id].s === 446 : CON_ARBOLES.includes(g.k) && window.ARBOLES && window.ARBOLES[g.k].zonas.some(z => saleEn(z, mons[id].s, window.ARBOLES[g.k]));
+
 function cargarGuia(k, listo) {
+  if (CON_ARBOLES.includes(k) && !window.ARBOLES) { const s = document.createElement('script'); s.src = 'guia/arboles.js'; s.onload = s.onerror = () => { window.ARBOLES ??= null; cargarSolo(k, listo); }; document.head.append(s); }
+  else cargarSolo(k, listo);
+}
+function cargarSolo(k, listo) {
   if (window.GUIA?.[k]) return listo();
   const s = document.createElement('script'); s.src = `guia/${k}.js`; s.onload = listo;
   s.onerror = () => { if (g?.k === k) avisar('No se ha podido cargar la guía de este juego'); };
@@ -72,7 +130,21 @@ function agrupar(filas, T) {
     return {...x, z: [...(rutas.length ? [(rutas.length > 1 ? 'Rutas ' : 'Ruta ') + rutas.join(', ')] : []), ...otros].join(', ')};
   });
 }
+/** Cuándo se puede tener algo: medallas, postgame o el texto que venga. */
+const cuando = q => q === 9 ? '<span class="chip post">Postgame</span>' : q === 0 ? 'Desde el principio' : typeof q === 'number' ? `Con ${q} ${q === 1 ? 'medalla' : 'medallas'}` : esc(q);
+function objetoHtml(n, abierto) {
+  const o = window.GUIA[g.k].o[n]; if (!o) return ''; const [f, ll] = o, hay = f.some(r => r[2] !== ''), pronto = f.find(r => r[2] !== 9);
+  const res = !f.length ? (ll.length ? 'solo lo llevan Pokémon salvajes' : 'no he encontrado dónde') : !pronto ? 'postgame' : '';
+  return `<details class="objeto"${abierto ? ' open' : ''}><summary>Dónde conseguir: ${esc(n)}${res ? ` <small>${res}</small>` : ''}</summary>${f.length ? `<div class="tabla"><table><thead><tr>${hay ? '<th>Cuándo</th>' : ''}<th>Dónde</th><th>Cómo</th></tr></thead><tbody>${f.map(r => `<tr>${hay ? `<td>${cuando(r[2])}</td>` : ''}<td>${esc(r[0])}</td><td>${esc(r[1])}</td></tr>`).join('')}</tbody></table></div>` : ''}${ll.length ? `<p>A veces lo ${ll.length === 1 ? 'lleva' : 'llevan'} en estado salvaje: ${ll.map(([i, r]) => enlace(i) + ` (${r} %)`).join(', ')}.</p>` : ''}</details>`;
+}
+/** Objetos que hacen falta para llegar a un Pokémon desde el que sí se encuentra. */
+const pideObjetos = id => { const l = []; for (let f = ficha(id); f && !f.r && f.e; f = ficha(f.e[0])) l.push(...(f.e[3] || [])); return l; };
 const enlace = id => `<button class="enlace" data-ficha="${id}">${esc(nombre(id))}</button>`;
+function objetosHtml(f) {
+  const mios = f.e?.[3] || [], luego = [...new Set((f.a || []).flatMap(a => ficha(a).e[3] || []))].filter(n => !mios.includes(n));
+  const h = [...mios.map(n => objetoHtml(n, true)), ...luego.map(n => objetoHtml(n, luego.length === 1 && !mios.length))].join('');
+  return h && h + (/<td>Con /.test(h) ? '<p class="nota">Las medallas son las que se suelen tener al llegar a ese sitio.</p>' : '');
+}
 function abrirFicha(id, completa = false) {
   const f = ficha(id); if (!f) return; abierta = id; todas = completa;
   const T = window.GUIA[g.k].t, filas = agrupar(f.r || [], T), ver = completa ? filas : filas.slice(0, 7), [dt, dc] = DIF[f.d];
@@ -85,12 +157,14 @@ function abrirFicha(id, completa = false) {
       <button class="cerrar" data-cerrar aria-label="Cerrar">×</button></div>
     <div class="ficha-cuerpo"><p class="dif-texto">${DIF_TEXTO[f.d]}${f.p ? ' En este juego solo se consigue tras acabar la historia.' : ''}</p>
     ${f.n ? `<h3>Trucos</h3><ul class="trucos">${f.n.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${llevaArboles(id) ? '<section id="arboles"></section>' : ''}
     ${filas.length ? `<h3>Dónde sale</h3><div class="tabla"><table><thead><tr><th>Lugar</th><th>Cómo</th>${conPct ? '<th class="num">Prob.</th>' : ''}${conNiv ? '<th class="num">Nivel</th>' : ''}</tr></thead><tbody>${ver.map(x => `<tr><td>${esc(x.z)}${x.post && !f.p ? ' <span class="chip post">Postgame</span>' : ''}</td><td>${esc(x.como)}${x.c ? `<small>${esc(x.c)}</small>` : ''}</td>${conPct ? `<td class="num">${x.r && x.r < 100 ? x.r + ' %' : ''}</td>` : ''}${conNiv ? `<td class="num">${niv(x)}</td>` : ''}</tr>`).join('')}</tbody></table></div>
       ${filas.length > ver.length ? `<button class="btn" data-todas>Ver las ${filas.length} formas de conseguirlo</button>` : ''}` : ''}
     ${f.h ? `<h3>Crianza</h3><p>Sale del huevo de ${enlace(f.h[0])}${f.h[1] ? `, que tiene que llevar ${esc(f.h[1])}` : ''}.</p>` : ''}
-    ${f.e || f.a ? `<h3>Evolución</h3><ul class="evos">${f.e ? `<li>${f.e[0] ? `Desde ${enlace(f.e[0])}: ` : ''}${esc(f.e[1])}.</li>` : ''}${(f.a || []).map(a => `<li>Pasa a ${enlace(a)}: ${esc(ficha(a).e[1][0].toLowerCase() + ficha(a).e[1].slice(1))}.</li>`).join('')}</ul>` : ''}</div>
+    ${f.e || f.a ? `<h3>Evolución</h3><ul class="evos">${f.e ? `<li>${f.e[0] ? `Desde ${enlace(f.e[0])}: ` : ''}${esc(f.e[1])}.</li>` : ''}${(f.a || []).map(a => `<li>Pasa a ${enlace(a)}: ${esc(ficha(a).e[1][0].toLowerCase() + ficha(a).e[1].slice(1))}.</li>`).join('')}</ul>${objetosHtml(f)}` : ''}</div>
     <div class="ficha-pie"><button class="btn pri" data-poner="${id}">${i >= 0 ? `Quitar del equipo (${sitio(i)})` : 'Añadir al equipo'}</button></div>`;
   if (!dlg.open) dlg.showModal();
+  zonaVista = 0; pintarArboles(id);
   dlg.querySelector('.ficha-cuerpo').scrollTop = 0;
 }
 dlg.addEventListener('click', e => {
@@ -98,8 +172,16 @@ dlg.addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if ('cerrar' in d) dlg.close();
   else if (d.ficha) abrirFicha(+d.ficha);
+  else if (d.zona) { zonaVista = +d.zona; pintarArboles(abierta); dlg.querySelector(`[data-zona="${d.zona}"]`).focus({preventScroll: true}); }
   else if ('todas' in d) abrirFicha(abierta, true);
   else if (d.poner) { elegir(+d.poner); dlg.close(); }
+});
+
+dlg.addEventListener('input', e => {
+  if (e.target.id !== 'id-tid') return;
+  e.target.value = e.target.value.replace(/\D/g, ''); ids[g.k] = e.target.value; zonaVista = 0;
+  try { localStorage.setItem('id-entrenador', JSON.stringify(ids)); } catch {}
+  pintarArboles(abierta);
 });
 
 let g, equipo, activo, extra;
@@ -141,7 +223,7 @@ function constructor(juego) {
 /** Lo que hay que tener en cuenta de los elegidos. */
 function plan() {
   const l = equipo.filter(Boolean).map(id => { const f = ficha(id); if (!f) return null;
-    const a = [f.p && 'postgame', pideCambio(id) && 'intercambio', f.d === 'muydificil' && 'muy difícil', f.n && 'tiene truco'].filter(Boolean);
+    const a = [f.p && 'postgame', pideCambio(id) && 'intercambio', ...pideObjetos(id).map(esc), f.d === 'muydificil' && 'muy difícil', f.n && 'tiene truco'].filter(Boolean);
     return a.length ? `<li><button class="enlace" data-ficha="${id}">${esc(nombre(id))}</button>: ${a.join(', ')}</li>` : null; }).filter(Boolean);
   return l.length ? `<div class="plan"><h3>A tener en cuenta</h3><ul>${l.join('')}</ul></div>` : '';
 }
