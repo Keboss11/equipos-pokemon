@@ -47,12 +47,67 @@ const avisar = t => {
   clearTimeout(reloj); reloj = setTimeout(() => a.classList.remove('ver'), 4000);
 };
 
+// ---------- Guía ----------
+const DIF = {facil:['Fácil','#2c7a3f'],normal:['Normal','#2f6594'],dificil:['Difícil','#a8590c'],muydificil:['Muy difícil','#b3261e'],salvaje:['Salvaje','#2f6594'],unico:['Único','#6b3fa0'],regalo:['Regalo','#19737a'],cambio:['Intercambio','#8a4b12'],incursion:['Incursión','#a02c6b'],evolucion:['Evolución','#4a5563'],crianza:['Crianza','#19737a'],nd:['Sin datos','#5b6675']};
+const DIF_TEXTO = {facil:'Sale a menudo: un 20 % o más de los encuentros en su mejor zona.',normal:'Sale con algo de paciencia: entre el 10 y el 19 % en su mejor zona, o más pero con condiciones.',dificil:'Cuesta: entre el 5 y el 9 % en su mejor zona, o pide condiciones especiales.',muydificil:'De los más raros: menos del 5 %, o depende de condiciones muy concretas.',salvaje:'Se encuentra por el mapa. De este juego no hay porcentajes publicados.',unico:'Solo hay uno o muy pocos. Guarda la partida antes.',regalo:'Te lo dan o lo consigues sin buscarlo en la hierba.',cambio:'Se consigue cambiándolo con un personaje del juego.',incursion:'Sale en incursiones.',evolucion:'No sale salvaje: hay que evolucionarlo.',crianza:'No sale salvaje: hay que criarlo en la guardería.',nd:'No he encontrado una ubicación fiable para este juego.'};
+const ficha = id => window.GUIA?.[g.k]?.p[id];
+/** ¿Hace falta otro jugador? Si no se encuentra tal cual, se mira toda su cadena. */
+const pideCambio = id => { for (let f = ficha(id); f && !f.r; f = f.e[0] && ficha(f.e[0])) { if (!f.e) return false; if (f.e[2].includes('Intercambio') && !/, o usando/.test(f.e[1])) return true; } return false; };
+const etiqueta = id => { const f = ficha(id); return f ? DIF[f.d] : null; };
+function cargarGuia(k, listo) {
+  if (window.GUIA?.[k]) return listo();
+  const s = document.createElement('script'); s.src = `guia/${k}.js`; s.onload = listo;
+  s.onerror = () => { if (g?.k === k) avisar('No se ha podido cargar la guía de este juego'); };
+  document.head.append(s);
+}
+
+const dlg = document.createElement('dialog'); dlg.className = 'ficha'; dlg.setAttribute('aria-labelledby', 'ficha-nombre'); document.body.append(dlg);
+let abierta = null, todas = false;
+/** Junta los sitios donde sale igual: «Rutas 29, 30 y 31». */
+function agrupar(filas, T) {
+  const m = new Map;
+  for (const r of filas) { const k = [r[1], r[2], r[5], r[6] || 0].join(); const x = m.get(k); if (x) { x.z.push(T[r[0]]); if (r[3]) { x.a = Math.min(x.a, r[3]); x.b = Math.max(x.b, r[4]); } } else m.set(k, {z: [T[r[0]]], como: T[r[1]], r: r[2], a: r[3], b: r[4], c: r[5] >= 0 ? T[r[5]] : '', post: r[6]}); }
+  return [...m.values()].map(x => {
+    const u = [...new Set(x.z)], rutas = u.filter(z => /^Ruta \d+$/.test(z)).map(z => +z.slice(5)).sort((a, b) => a - b), otros = u.filter(z => !/^Ruta \d+$/.test(z));
+    return {...x, z: [...(rutas.length ? [(rutas.length > 1 ? 'Rutas ' : 'Ruta ') + rutas.join(', ')] : []), ...otros].join(', ')};
+  });
+}
+const enlace = id => `<button class="enlace" data-ficha="${id}">${esc(nombre(id))}</button>`;
+function abrirFicha(id, completa = false) {
+  const f = ficha(id); if (!f) return; abierta = id; todas = completa;
+  const T = window.GUIA[g.k].t, filas = agrupar(f.r || [], T), ver = completa ? filas : filas.slice(0, 7), [dt, dc] = DIF[f.d];
+  const conPct = filas.some(x => x.r && x.r < 100);
+  const niv = x => !x.a ? '' : x.a === x.b ? x.a : `${x.a}–${x.b}`, conNiv = filas.some(x => x.a);
+  const chips = [f.p && 'Postgame', pideCambio(id) && 'Pide intercambio', ...(f.e ? f.e[2].filter(x => x !== 'Intercambio') : [])].filter(Boolean);
+  const i = equipo.indexOf(id);
+  dlg.innerHTML = `<div class="ficha-cab"><img alt="" src="${arte(id)}"><div><h2 id="ficha-nombre">${esc(nombre(id))}</h2>${etiquetas(id, g.g)}
+      <p class="chips"><span class="dif" style="--d:${dc}">${dt}</span>${chips.map(c => `<span class="chip${c === 'Postgame' ? ' post' : ''}">${esc(c)}</span>`).join('')}</p></div>
+      <button class="cerrar" data-cerrar aria-label="Cerrar">×</button></div>
+    <div class="ficha-cuerpo"><p class="dif-texto">${DIF_TEXTO[f.d]}${f.p ? ' En este juego solo se consigue tras acabar la historia.' : ''}</p>
+    ${f.n ? `<h3>Trucos</h3><ul class="trucos">${f.n.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}
+    ${filas.length ? `<h3>Dónde sale</h3><div class="tabla"><table><thead><tr><th>Lugar</th><th>Cómo</th>${conPct ? '<th class="num">Prob.</th>' : ''}${conNiv ? '<th class="num">Nivel</th>' : ''}</tr></thead><tbody>${ver.map(x => `<tr><td>${esc(x.z)}${x.post && !f.p ? ' <span class="chip post">Postgame</span>' : ''}</td><td>${esc(x.como)}${x.c ? `<small>${esc(x.c)}</small>` : ''}</td>${conPct ? `<td class="num">${x.r && x.r < 100 ? x.r + ' %' : ''}</td>` : ''}${conNiv ? `<td class="num">${niv(x)}</td>` : ''}</tr>`).join('')}</tbody></table></div>
+      ${filas.length > ver.length ? `<button class="btn" data-todas>Ver las ${filas.length} formas de conseguirlo</button>` : ''}` : ''}
+    ${f.h ? `<h3>Crianza</h3><p>Sale del huevo de ${enlace(f.h[0])}${f.h[1] ? `, que tiene que llevar ${esc(f.h[1])}` : ''}.</p>` : ''}
+    ${f.e || f.a ? `<h3>Evolución</h3><ul class="evos">${f.e ? `<li>${f.e[0] ? `Desde ${enlace(f.e[0])}: ` : ''}${esc(f.e[1])}.</li>` : ''}${(f.a || []).map(a => `<li>Pasa a ${enlace(a)}: ${esc(ficha(a).e[1][0].toLowerCase() + ficha(a).e[1].slice(1))}.</li>`).join('')}</ul>` : ''}</div>
+    <div class="ficha-pie"><button class="btn pri" data-poner="${id}">${i >= 0 ? `Quitar del equipo (${sitio(i)})` : 'Añadir al equipo'}</button></div>`;
+  if (!dlg.open) dlg.showModal();
+  dlg.querySelector('.ficha-cuerpo').scrollTop = 0;
+}
+dlg.addEventListener('click', e => {
+  if (e.target === dlg) return dlg.close();
+  const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+  if ('cerrar' in d) dlg.close();
+  else if (d.ficha) abrirFicha(+d.ficha);
+  else if ('todas' in d) abrirFicha(abierta, true);
+  else if (d.poner) { elegir(+d.poner); dlg.close(); }
+});
+
 let g, equipo, activo, extra;
 
 function portada() {
   g = null; document.title = 'Seis y tres: equipos Pokémon por juego';
   document.documentElement.style.removeProperty('--c');
-  app.innerHTML = `<header class="intro"><h1>¿A qué juego vas a jugar?</h1><p>Elige la versión y monta tu equipo: 6 titulares y 3 reservas, solo con los Pokémon que se consiguen en ese juego.</p></header>` +
+  app.innerHTML = `<header class="intro"><h1>¿A qué juego vas a jugar?</h1><p>Elige la versión y monta tu equipo de 6 titulares y 3 reservas con los Pokémon de ese juego. Cada uno trae su guía: dónde sale, si cuesta encontrarlo, cómo evoluciona y qué trucos tiene.</p></header>` +
     [1,2,3,4,5,6,7,8,9].map(n => `<section class="gen"><h2>${GENS[n]} generación</h2><div class="juegos">${games.filter(x => x.g === n).map(x => {
       const c = leer(x).filter(Boolean).length;
       return `<button class="juego" data-juego="${x.k}" style="--g:${x.c}"><span class="cond">${esc(x.n)}</span><img loading="lazy" alt="" src="${arte(x.m)}">${c ? `<small>${c} de 9</small>` : ''}</button>`;
@@ -71,11 +126,24 @@ function constructor(juego) {
   <section aria-label="Pokémon disponibles">
     <div class="filtros"><input type="search" id="buscar" placeholder="Buscar por nombre" aria-label="Buscar por nombre" autocomplete="off">
       <select id="tipo" aria-label="Filtrar por tipo"><option value="">Todos los tipos</option>${Object.keys(TIPOS).filter(t => presentes.has(+t)).map(t => `<option value="${t}">${TIPOS[t][0]}</option>`).join('')}</select>
+      <select id="cuando" aria-label="Filtrar por disponibilidad"><option value="">Todo el juego</option><option value="antes">Antes del postgame</option><option value="solo">Sin intercambiar</option><option value="ambas">Antes del postgame y sin intercambiar</option></select>
       ${g.x.length ? `<label class="check"><input type="checkbox" id="extra" ${extra ? 'checked' : ''}>${g.xl}</label>` : ''}</div>
-    <p class="cuenta"></p><div class="caja" id="caja"></div><div class="fuera"></div>
+    <div id="consejos"></div><p class="cuenta"></p><div class="caja" id="caja"></div><div class="fuera"></div>
   </section></div>`;
   pintarEquipo(); pintarCaja();
+  cargarGuia(g.k, () => { if (g !== juego) return;
+    const j = window.GUIA[g.k].j;
+    if (j.length) $('#consejos').innerHTML = `<details class="consejos"><summary>Trucos de Pokémon ${esc(g.n)} (${j.length})</summary><ul>${j.map(x => `<li>${esc(x)}</li>`).join('')}</ul></details>`;
+    pintarEquipo(); pintarCaja(); });
   scrollTo(0, 0);
+}
+
+/** Lo que hay que tener en cuenta de los elegidos. */
+function plan() {
+  const l = equipo.filter(Boolean).map(id => { const f = ficha(id); if (!f) return null;
+    const a = [f.p && 'postgame', pideCambio(id) && 'intercambio', f.d === 'muydificil' && 'muy difícil', f.n && 'tiene truco'].filter(Boolean);
+    return a.length ? `<li><button class="enlace" data-ficha="${id}">${esc(nombre(id))}</button>: ${a.join(', ')}</li>` : null; }).filter(Boolean);
+  return l.length ? `<div class="plan"><h3>A tener en cuenta</h3><ul>${l.join('')}</ul></div>` : '';
 }
 
 function pintarEquipo() {
@@ -90,24 +158,26 @@ function pintarEquipo() {
     ? (equipo[activo] ? `Elige otro Pokémon para sustituir a ${nombre(equipo[activo])}, o pulsa otro hueco para intercambiarlos.` : `El próximo que elijas irá a ${sitio(activo)}.`)
     : t + r === TOTAL ? 'Equipo completo. Pulsa uno para sustituirlo o cambiarlo de sitio.' : 'Pulsa un Pokémon de la lista para añadirlo al primer hueco libre.';
   $('.equipo').innerHTML = `<h2>Titulares <span>${t}/6</span></h2><div class="huecos">${[0,1,2,3,4,5].map(h).join('')}</div>
-    <h2>Reserva <span>${r}/3</span></h2><div class="huecos reserva">${[6,7,8].map(h).join('')}</div><p class="ayuda">${esc(ayuda)}</p>`;
+    <h2>Reserva <span>${r}/3</span></h2><div class="huecos reserva">${[6,7,8].map(h).join('')}</div><p class="ayuda">${esc(ayuda)}</p>${plan()}`;
   $('[data-vaciar]').disabled = $('[data-copiar]').disabled = $('[data-exportar]').disabled = !(t + r);
 }
 
 function marcar() {
-  app.querySelectorAll('#caja .mon').forEach(b => {
-    const i = equipo.indexOf(+b.dataset.mon);
-    b.classList.toggle('puesto', i >= 0); b.setAttribute('aria-pressed', i >= 0);
-    if (i >= 0) b.dataset.sitio = sitio(i); else delete b.dataset.sitio;
+  app.querySelectorAll('#caja .elige').forEach(b => {
+    const i = equipo.indexOf(+b.dataset.mon), m = b.parentElement;
+    m.classList.toggle('puesto', i >= 0); b.setAttribute('aria-pressed', i >= 0);
+    if (i >= 0) m.dataset.sitio = sitio(i); else delete m.dataset.sitio;
   });
 }
 
 function pintarCaja() {
   const q = plano($('#buscar').value.trim()), t = +$('#tipo').value;
+  const w = $('#cuando').value;
   const pasa = id => (!q || plano(nombre(id)).includes(q)) && (!t || tipos(id, g.g).includes(t));
-  const total = extra ? [...g.r, ...g.x] : g.r, lista = total.filter(pasa);
+  const cuando = id => { const f = w && ficha(id); return !f || !((w !== 'solo' && f.p) || (w !== 'antes' && pideCambio(id))); };
+  const total = extra ? [...g.r, ...g.x] : g.r, lista = total.filter(id => pasa(id) && cuando(id));
   $('.cuenta').textContent = lista.length === total.length ? `${total.length} Pokémon disponibles` : `${lista.length} de ${total.length} Pokémon disponibles`;
-  $('#caja').innerHTML = lista.map(id => `<button class="mon" data-mon="${id}">${sprite(id, g)}<span class="nom">${nombreHtml(id)}</span>${etiquetas(id, g.g)}</button>`).join('');
+  $('#caja').innerHTML = lista.map(id => { const d = etiqueta(id), f = ficha(id); return `<div class="mon"><button class="elige" data-mon="${id}">${sprite(id, g)}<span class="nom">${nombreHtml(id)}</span>${etiquetas(id, g.g)}</button>${d ? `<button class="guia" data-ficha="${id}" aria-label="Cómo conseguir a ${esc(nombre(id))}: ${d[0]}${f.p ? ', postgame' : ''}"><span style="color:${d[1]}">${d[0]}</span>${f.p ? '<i>Post</i>' : pideCambio(id) ? '<i>Interc.</i>' : ''}</button>` : ''}</div>`; }).join('');
   const pareja = games.find(x => x.k === g.p), alli = new Set(pareja ? [...pareja.r, ...pareja.x] : []);
   const no = g.no.filter(pasa);
   $('.fuera').innerHTML = no.length ? `<h2>No se consiguen en ${esc(g.n)}</h2><p>Aparecen en la Pokédex de la región, pero aquí solo llegan por intercambio, transferencia o evento.</p>
@@ -160,6 +230,7 @@ app.addEventListener('click', e => {
   const d = b.dataset;
   if (d.juego) location.hash = d.juego;
   else if ('volver' in d) location.hash = '';
+  else if (d.ficha) abrirFicha(+d.ficha);
   else if (d.mon) elegir(+d.mon);
   else if (d.quitar) { equipo[+d.quitar] = null; activo = null; cambio(); $(`[data-hueco="${d.quitar}"]`).focus({preventScroll: true}); }
   else if (d.hueco) pulsarHueco(+d.hueco);
@@ -172,7 +243,7 @@ app.addEventListener('input', e => {
   if (g) pintarCaja();
 });
 
-const ruta = () => { const j = games.find(x => x.k === location.hash.slice(1)); j ? constructor(j) : portada(); };
+const ruta = () => { dlg.close(); const j = games.find(x => x.k === location.hash.slice(1)); j ? constructor(j) : portada(); };
 addEventListener('hashchange', ruta);
 ruta();
 })();

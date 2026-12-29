@@ -1,0 +1,86 @@
+[
+ [
+  "Gift from Salvad?a?t?ore in",
+  "Academia",
+  "Regalo de Salvador",
+  "regalo",
+  false
+ ],
+ [
+  "League Club Trade with Salvatore",
+  "Academia Arándano",
+  "Intercambio con Salvador",
+  "cambio",
+  false
+ ],
+ [
+  "^Revive Fossil",
+  "Luminalia",
+  "Reviviendo un fósil",
+  "regalo",
+  false
+ ],
+ [
+  "^Everywhere",
+  "Todo Hisui",
+  "Escondido por el mapa",
+  "unico",
+  false
+ ],
+ [
+  "^Starter Pok.mon in Cabo Poco",
+  "Pueblo Cahíz",
+  "Inicial, a elegir uno",
+  "regalo",
+  false
+ ],
+ [
+  "^All over Paldea",
+  "Toda Paldea",
+  "En torres, ruinas y cofres",
+  "salvaje",
+  false
+ ],
+ [
+  "Trade in Cascarrafa",
+  "Ciudad Cántara",
+  "Intercambio con un personaje",
+  "cambio",
+  false
+ ],
+ [
+  "^Hyperspace Primordial Sea",
+  "Mar del Albor",
+  "Misión del DLC",
+  "unico",
+  true
+ ],
+ [
+  "^Hyperspace Desolate Land",
+  "Tierra del Ocaso",
+  "Misión del DLC",
+  "unico",
+  true
+ ],
+ [
+  "^Hyperspace Sky Pillar",
+  "Gran Pilar Celeste",
+  "Misión del DLC",
+  "unico",
+  true
+ ],
+ [
+  "^Hyperspace Infernal Arena",
+  "Averno Abrasador",
+  "Misión del DLC",
+  "unico",
+  true
+ ],
+ [
+  "^Hyperspace Newmoon Nightmare",
+  "Isla Lunanueva de Pesadilla",
+  "Misión del DLC",
+  "unico",
+  true
+ ]
+]

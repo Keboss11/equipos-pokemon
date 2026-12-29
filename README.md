@@ -6,6 +6,15 @@ Elige un juego de Pokémon y monta tu equipo, 6 titulares y 3 reservas, solo con
 
 Es una web estática, sin instalación ni compilación: basta con abrir `index.html`. Los equipos se guardan en el navegador.
 
-`datos.js` se genera con `node tools/generar-datos.mjs` (Node 22 o superior).
+Cada Pokémon tiene su ficha: dónde sale y con qué probabilidad, si es difícil, cómo evoluciona en ese juego, si hay que esperar al postgame y qué trucos tiene.
 
-Datos e imágenes de [PokéAPI](https://pokeapi.co); exclusivos de cada versión contrastados con [Serebii](https://www.serebii.net). Proyecto de aficionado, sin relación con Nintendo, Game Freak ni The Pokémon Company.
+## Datos
+
+- `datos.js`: qué hay en cada juego. Se genera con `node tools/generar-datos.mjs` (Node 22 o superior).
+- `guia/`: una guía por juego, que se carga al abrirlo. Se genera con `node tools/generar-guia.mjs`.
+- `tools/guia/trucos.mjs`: los trucos, escritos a mano. Es el sitio donde añadir o corregir uno.
+- `tools/guia/textos.mjs`: traducciones y zonas de postgame.
+
+Diamante Brillante, Perla Reluciente, Leyendas: Arceus, Escarlata, Púrpura y Leyendas: Z-A no tienen porcentajes: para esos juegos la fuente solo da las zonas.
+
+Datos e imágenes de [PokéAPI](https://pokeapi.co); exclusivos de cada versión y ubicaciones de los juegos más recientes, de [Serebii](https://www.serebii.net); nombres oficiales de los lugares, de [PKHeX](https://github.com/kwsch/PKHeX). Proyecto de aficionado, sin relación con Nintendo, Game Freak ni The Pokémon Company.

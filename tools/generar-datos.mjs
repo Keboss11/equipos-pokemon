@@ -86,6 +86,8 @@ const G=[
 ];
 // Singulares que sí se capturan dentro del propio juego (sin evento)
 const MYTH_OK={'rubi-omega':'deoxys','zafiro-alfa':'deoxys',arceus:'phione manaphy darkrai shaymin arceus',espada:'keldeo',escudo:'keldeo',escarlata:'meloetta',purpura:'meloetta'};
+// Aparecen en los datos, pero solo con un evento antiguo o porque aquí no pueden evolucionar
+const EVENTO={esmeralda:'lugia ho-oh','rojo-fuego':'lugia ho-oh','verde-hoja':'lugia ho-oh','oro-heartgold':'dialga palkia giratina magnezone probopass leafeon glaceon','plata-soulsilver':'dialga palkia giratina magnezone probopass leafeon glaceon',negro:'zorua zoroark',blanco:'zorua zoroark',escarlata:'walking-wake',purpura:'iron-leaves'};
 const DLC={espada:[28,29],escudo:[28,29],escarlata:[32,33],purpura:[32,33],za:[35]};
 const UB='nihilego buzzwole pheromosa xurkitree celesteela kartana guzzlord stakataka blacephalon';
 
@@ -96,7 +98,7 @@ const pkId=n=>+(pkRows.find(p=>p.identifier===n)?.id??byName[n]??(()=>{throw Err
 
 const used=new Set,games=[];
 for(const [k,n,g,c,m,d,v,s,noStr,p] of G){
-  const not=new Set(ids(noStr)),ok=new Set(ids(MYTH_OK[k]));
+  const not=new Set(ids(noStr+' '+(EVENTO[k]||''))),ok=new Set(ids(MYTH_OK[k]));
   const all=[...new Set(d.flatMap(x=>dex[x]))];
   const reg=all.filter(i=>!not.has(i)&&(!myth(i)||ok.has(i)));
   let ext=new Set,el='';
