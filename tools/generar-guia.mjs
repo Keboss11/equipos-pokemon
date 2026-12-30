@@ -154,7 +154,7 @@ function encuentros(g) {
     if (g.g === 2 && /^headbutt/.test(met) && /^(johto-route-4[56]|blackthorn-city)$/.test(LO[AR[e.location_area_id].location_id].identifier)) continue;
     const cs = (cond[e.id] || []).filter(c => !X.CONDICION_NULA.has(c));
     const dims = {}, fijas = []; for (const c of cs) if (dimDe[c]) (dims[dimDe[c]] ??= []).push(c); else fijas.push(c);
-    const l = LO[AR[e.location_area_id].location_id].identifier, pk = +e.pokemon_id, sp = +PK[pk].species_id;
+    const li = LO[AR[e.location_area_id].location_id].identifier, l = (v === 17 || v === 18) && li === 'team-flare-secret-hq' ? 'roaming-unova' : li, pk = +e.pokemon_id, sp = +PK[pk].species_id;
     // En una incursión cada estrella tiene su reparto: no se suman.
     const dlc = DLCV[v] || '';
     const k = [dlc, l, e.location_area_id, met, pk, fijas.filter(c => met !== 'max-raid').sort().join('+')].join('|');

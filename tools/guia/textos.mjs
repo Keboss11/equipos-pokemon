@@ -56,7 +56,7 @@ export const CONDICION_POST = new Set(['story-progress-hall-of-fame','story-prog
 
 /** Lugares que PokéAPI nombra de otra forma que el juego. */
 export const LUGARES = {
-  'roaming-johto':'Errante por Johto','roaming-kanto':'Errante por Kanto','roaming-hoenn':'Errante por Hoenn','roaming-sinnoh':'Errante por Sinnoh','roaming-kalos':'Errante por Kalos','roaming-crown-tundra':'Errante por las Nieves de la Corona','roaming-galar-wild-area':'Errante por el Área Silvestre','roaming-isle-of-armor':'Errante por la Isla de la Armadura',
+  'roaming-johto':'Errante por Johto','roaming-kanto':'Errante por Kanto','roaming-hoenn':'Errante por Hoenn','roaming-sinnoh':'Errante por Sinnoh','roaming-unova':'Errante por Teselia','roaming-kalos':'Errante por Kalos','roaming-crown-tundra':'Errante por las Nieves de la Corona','roaming-galar-wild-area':'Errante por el Área Silvestre','roaming-isle-of-armor':'Errante por la Isla de la Armadura',
   'unknown-all-bugs':'Varias rutas','unknown-all-poliwag':'Varias rutas','unknown-all-rattata':'Varias rutas','galar-wild-area-max-dens':'Nidos del Área Silvestre','ultra-space-wilds':'Ultraumbral, mundos salvajes','inside-of-truck':'Camión','poke-pelago':'Poké Resort',
 };
 

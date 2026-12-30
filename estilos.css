@@ -148,6 +148,27 @@ td .chip{font-size:11px;padding:3px 5px}
 .objeto p{padding:0 12px 11px;font-size:14px}
 .ficha-cuerpo .nota{color:var(--suave);font-size:14px;margin-top:8px}
 
+.resumen{margin-top:12px;border-top:1px solid #ffffff33;padding-top:12px}
+.resumen h3{font-size:18px;margin-bottom:8px}
+.resumen .btn{width:100%;color:var(--tinta)}
+.ficha-pie{display:flex;gap:8px}.ficha-pie [data-analisis]{width:auto;flex:none}
+.ana-sub{margin:6px 0 0}
+.avisos{list-style:none;padding:0!important;margin-top:14px!important}
+.avisos li{padding:9px 12px;border-radius:8px;background:var(--fondo)}
+.avisos .mal,.tono.mal{background:#fbe3e0;color:#7d1a13}
+.avisos .ojo,.tono.ojo{background:#fdeccf;color:#6b3a05}
+.leyenda .l-pre{background:color-mix(in srgb,var(--c) 35%,#fff)}.leyenda .l-ya{background:color-mix(in srgb,var(--c) 80%,#000)}
+.anas{list-style:none;padding:0!important}
+.ana{display:grid;grid-template-columns:64px minmax(0,1fr);gap:12px;padding:12px 0;border-top:1px solid var(--linea);margin:0!important}
+.ana img{width:64px;height:64px;object-fit:contain}
+.ana-nom{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.tono{font-size:12px;font-weight:600;line-height:1;padding:4px 7px;border-radius:5px}
+.pista{display:grid;grid-template-columns:repeat(var(--n),minmax(0,1fr));gap:2px;margin:7px 0}
+.pista i{font-style:normal;font-size:12px;font-weight:600;line-height:20px;text-align:center;background:var(--hueco);color:var(--suave);font-variant-numeric:tabular-nums}
+.pista i:first-child{border-radius:5px 0 0 5px}.pista i:last-child{border-radius:0 5px 5px 0}
+.pista .pre{background:color-mix(in srgb,var(--c) 35%,#fff);color:var(--tinta)}
+.pista .ya{background:color-mix(in srgb,var(--c) 80%,#000);color:#fff}
+
 @media(max-width:1000px){.cuerpo{grid-template-columns:320px minmax(0,1fr);gap:16px}.hueco img{width:64px;height:64px}}
 @media(max-width:760px){
  main{padding:0 14px 48px}.intro{padding-top:32px}
@@ -161,7 +182,7 @@ td .chip{font-size:11px;padding:3px 5px}
  .hueco img,.reserva img{width:44px;height:44px}
  .hueco .nom,.hueco.vacio .txt{display:none}
  .quitar{width:24px;height:24px;font-size:16px;background:#0008;border-radius:6px}
- .ayuda{margin:6px 0 0;min-height:0;font-size:13px}.plan{display:none}
+ .ayuda{margin:6px 0 0;min-height:0;font-size:13px}.plan,.resumen h3{display:none}.resumen{margin-top:6px;padding-top:6px}.resumen .btn{min-height:40px;padding:5px 14px}
  .ficha{width:100vw;max-width:100vw;margin:auto 0 0;border-radius:14px 14px 0 0;max-height:calc(100dvh - 24px)}
  .ficha-cab img{width:80px;height:80px}.ficha-cab h2{font-size:25px}
  .filtros select{flex:1 1 140px;min-width:0}

@@ -120,7 +120,7 @@ function cargarSolo(k, listo) {
 }
 
 const dlg = document.createElement('dialog'); dlg.className = 'ficha'; dlg.setAttribute('aria-labelledby', 'ficha-nombre'); document.body.append(dlg);
-let abierta = null, todas = false;
+let abierta = null, todas = false, volver = false;
 /** Junta los sitios donde sale igual: «Rutas 29, 30 y 31». */
 function agrupar(filas, T) {
   const m = new Map;
@@ -163,6 +163,7 @@ function abrirFicha(id, completa = false) {
     ${f.h ? `<h3>Crianza</h3><p>Sale del huevo de ${enlace(f.h[0])}${f.h[1] ? `, que tiene que llevar ${esc(f.h[1])}` : ''}.</p>` : ''}
     ${f.e || f.a ? `<h3>Evolución</h3><ul class="evos">${f.e ? `<li>${f.e[0] ? `Desde ${enlace(f.e[0])}: ` : ''}${esc(f.e[1])}.</li>` : ''}${(f.a || []).map(a => `<li>Pasa a ${enlace(a)}: ${esc(ficha(a).e[1][0].toLowerCase() + ficha(a).e[1].slice(1))}.</li>`).join('')}</ul>${objetosHtml(f)}` : ''}</div>
     <div class="ficha-pie"><button class="btn pri" data-poner="${id}">${i >= 0 ? `Quitar del equipo (${sitio(i)})` : 'Añadir al equipo'}</button></div>`;
+  dlg.setAttribute('aria-labelledby', 'ficha-nombre'); if (volver) dlg.querySelector('.ficha-pie').insertAdjacentHTML('afterbegin', '<button class="btn" data-analisis>← Análisis</button>');
   if (!dlg.open) dlg.showModal();
   zonaVista = 0; pintarArboles(id);
   dlg.querySelector('.ficha-cuerpo').scrollTop = 0;
@@ -171,12 +172,14 @@ dlg.addEventListener('click', e => {
   if (e.target === dlg) return dlg.close();
   const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
   if ('cerrar' in d) dlg.close();
-  else if (d.ficha) abrirFicha(+d.ficha);
+  else if ('analisis' in d) abrirAnalisis();
+  else if (d.ficha) { if (abierta === null) volver = true; abrirFicha(+d.ficha); }
   else if (d.zona) { zonaVista = +d.zona; pintarArboles(abierta); dlg.querySelector(`[data-zona="${d.zona}"]`).focus({preventScroll: true}); }
   else if ('todas' in d) abrirFicha(abierta, true);
   else if (d.poner) { elegir(+d.poner); dlg.close(); }
 });
 
+dlg.addEventListener('close', () => { volver = false; });
 dlg.addEventListener('input', e => {
   if (e.target.id !== 'id-tid') return;
   e.target.value = e.target.value.replace(/\D/g, ''); ids[g.k] = e.target.value; zonaVista = 0;
@@ -220,6 +223,80 @@ function constructor(juego) {
   scrollTo(0, 0);
 }
 
+// ---------- Análisis del equipo: cuándo se tiene a cada uno ----------
+const ISLAS = ['1.ª isla, Melemele', '2.ª isla, Akala', '3.ª isla, Ula-Ula', '4.ª isla, Poni', 'Monte Lanakila'], HISUI = ['Pradera Obsidiana', 'Pantanal Carmesí', 'Costa Cobalto', 'Ladera Corona', 'Tundra Alba'], TRAMOS = ['al principio de la historia', 'en el primer tercio de la historia', 'hacia la mitad de la historia', 'en el último tercio de la historia', 'al final de la historia'];
+const ritmo = () => window.GUIA?.[g.k]?.h;
+/** Etapa en palabras, para meterla en una frase. */
+const etapa = e => { const u = ritmo().u; return e === 9 ? 'en el postgame' : u === 'm' ? (e ? `con ${e} ${e === 1 ? 'medalla' : 'medallas'}` : 'antes de la 1.ª medalla') : u === 'i' ? (e === 4 ? 'en el Monte Lanakila, justo antes de la Liga' : `en la ${ISLAS[e]}`) : u === 'z' ? `en ${HISUI[e]}` : TRAMOS[e]; };
+/** Lo mismo, detrás de «hasta». */
+const hasta = e => { const u = ritmo().u; return e === 9 ? 'el postgame' : u === 'm' ? `tener ${e} medallas` : u === 'i' ? (e === 4 ? 'el Monte Lanakila, justo antes de la Liga' : `la ${ISLAS[e]}`) : u === 'z' ? HISUI[e] : e === 4 ? 'el final de la historia' : TRAMOS[e].replace('en ', ''); };
+const y = l => l.length > 1 ? l.slice(0, -1).join(', ') + (/^h?i(?![ae])/i.test(l.at(-1)) ? ' e ' : ' y ') + l.at(-1) : l[0];
+/** Pasos hasta un Pokémon, del primero que se consigue al elegido: [{id, e}]. */
+function camino(id) {
+  const l = []; for (let i = id, f; (f = ficha(i))?.c && !l.some(x => x.id === i);) { l.unshift({id: i, e: f.c[0], via: f.c[1], dato: f.c[2]}); if (!f.c[1] && !(f.e?.[0] && ficha(f.e[0])?.c?.[0] < f.c[0])) break; i = f.c[1] === 2 ? f.h[0] : f.e[0]; }
+  return l;
+}
+const raiz = id => { let i = id; for (let f; (f = ficha(i))?.e?.[0];) i = f.e[0]; return i; };
+function analizar() {
+  const R = ritmo(), ult = R.n.length - 1, frac = e => e === 9 ? 2 : e / ult;
+  const uno = (id, i) => {
+    const l = camino(id); if (!l.length) return {id, i};
+    // Los bebés salen de un huevo de su propia familia: cuenta desde que se tiene a ellos.
+    const desde = l.at(-1).via === 2 ? l.at(-1) : l.find((x, n) => !l.slice(n + 1).some(z => z.via === 2)), fin = l.at(-1), t = [];
+    const corte = l.find(x => x.via === 1 && ficha(x.id).e[2].includes('Intercambio') && !/, o usando/.test(ficha(x.id).e[1]));
+    const niv = +(ficha(id).e?.[1].match(/nivel (\d+)/)?.[1] || 0), base = nombre(desde.id), yo = nombre(id), f0 = ficha(desde.id), r = desde.via === 0 ? f0.r[desde.dato] : null, T = window.GUIA[g.k].t;
+    let tono = '';
+    if (desde.e === 9) { tono = 'mal'; t.push('No lo tendrás en toda la aventura: llega en el postgame.'); }
+    else {
+      if (frac(desde.e) > .65) { tono = 'mal'; t.push(`Llega tarde: ${desde.id === id ? 'no se consigue' : 'ni siquiera ' + base + ' se consigue'} hasta ${hasta(desde.e)}.`); }
+      else t.push(`${desde.id === id ? 'Lo tienes' : 'Tienes a ' + base} ${etapa(desde.e)}.`);
+      if (fin.e === 9) { tono = 'mal'; t.push(`Hasta el postgame no pasa a ${yo}.`); }
+      else if (fin.dato === 1 && fin.via === 1) { tono = 'mal'; t.push(`Evoluciona al nivel ${niv}, y a la Liga se suele llegar hacia el ${R.n[ult]}: harás la aventura con ${nombre(l.at(-2).id)}, salvo que entrenes de más.`); }
+      else if (fin.e > desde.e) { if (frac(fin.e) > .65) { tono ||= 'ojo'; t.push(niv && fin.via === 1 ? `Tarda en ser ${yo}: evoluciona al nivel ${niv}, ${etapa(fin.e)}.` : `No pasa a ${yo} hasta ${hasta(fin.e)}.`); } else t.push(`Pasa a ${yo} ${etapa(fin.e)}.`); }
+      else if (desde.id !== id && !corte && frac(desde.e) <= .65) t.push(`Ya puede pasar a ${yo} en ese tramo.`);
+    }
+    if (corte) { const a = nombre(ficha(corte.id).e[0]); tono ||= 'ojo'; t.push(`Pide intercambio: sin otra persona se queda en ${a}.`); }
+    if (r && desde.e !== 9) { const c = r[5] >= 0 ? T[r[5]] : ''; if (/DLC|máscara turquesa/.test(c)) { tono ||= 'ojo'; t.push('Hace falta el DLC.'); } if (r[2] && r[2] < 5) { tono ||= 'ojo'; t.push(`Es muy raro ahí: ${base} sale un ${r[2]} % de las veces (${T[r[0]]}).`); } }
+    return {id, i, a: desde.e, b: fin.e, t, tono, base: desde.id, medias: desde.e !== 9 && (fin.e === 9 || (fin.dato === 1 && fin.via === 1))};
+  };
+  const todos = equipo.map((id, i) => id && uno(id, i)).filter(Boolean), tit = todos.filter(x => x.i < TITULARES), res = todos.filter(x => x.i >= TITULARES), con = tit.filter(x => x.t);
+  const n = l => y(l.map(x => nombre(x.id))), general = [];
+  // Cuándo está completo
+  const post = con.filter(x => x.a === 9), antes = con.filter(x => x.a !== 9), tope = antes.length ? Math.max(...antes.map(x => x.a)) : 9;
+  const titular = post.length ? `${post.length === 1 ? 'Un titular no llega' : `${post.length} titulares no llegan`} hasta el postgame` : con.length < tit.length ? 'Faltan datos de algún titular' : `Tienes a los seis titulares ${etapa(tope)}`;
+  if (post.length) general.push(['mal', `${n(post)}: solo en el postgame. Para la historia te ${antes.length === 1 ? 'queda un titular' : `quedan ${antes.length} titulares`}${antes.length ? `, y los tienes todos ${etapa(tope)}` : ''}.`]);
+  if (antes.length) {
+    const pronto = antes.filter(x => frac(x.a) <= .13);
+    general.push(pronto.length ? ['', `Para empezar tienes a ${y(pronto.map(x => nombre(x.base)))}.`] : ['ojo', `Ninguno se consigue al principio: el primero es ${nombre(antes.reduce((m, x) => x.a < m.a ? x : m).base)}, ${etapa(Math.min(...antes.map(x => x.a)))}. Hasta entonces tendrás que llevar a otros.`]);
+    const ultimos = antes.filter(x => x.a === tope && frac(tope) > .65); if (ultimos.length) general.push(['ojo', `${n(ultimos)} ${ultimos.length === 1 ? 'es el último en llegar' : 'son los últimos en llegar'}, ${etapa(tope)}.`]);
+    const medias = antes.filter(x => x.medias); if (medias.length) general.push(['ojo', `${n(medias)} no ${medias.length === 1 ? 'terminará' : 'terminarán'} de evolucionar antes de la Liga.`]);
+    const tarde = tit.filter(x => x.t && frac(x.a) > .65), cubre = res.filter(x => x.t && frac(x.a) <= .65);
+    if (tarde.length) general.push(cubre.length ? ['', `Mientras llegan los que tardan, puedes tirar de la reserva: ${y(cubre.map(x => `${nombre(x.base)} (${etapa(x.a)})`))}.`] : ['ojo', `La reserva ${res.length ? 'también llega tarde' : 'está vacía'}: te vendría bien alguien de las primeras zonas para cubrir a ${n(tarde)}.`]);
+  }
+  // Solo se puede tener uno
+  const num_ = id => mons[id].s;
+  for (const [gr, que] of R.s) { const l = todos.filter(x => x.t && gr.includes(num_(raiz(x.id))) && gr.includes(num_(x.base)) && ficha(x.base).r?.[ficha(x.base).c[2]] && /egalo|nicial/.test(window.GUIA[g.k].t[ficha(x.base).r[ficha(x.base).c[2]][1]])); if (new Set(l.map(x => num_(raiz(x.id)))).size > 1) general.unshift(['mal', `${n(l)} no pueden ir juntos sin intercambiar: ${que} es solo uno por partida.`]); }
+  for (const sp of R.x || []) { const l = todos.filter(x => num_(raiz(x.id)) === sp); if (l.length > 1) general.unshift(['mal', `${n(l)} no pueden ir juntos sin intercambiar: en este juego solo hay un ${nombre(raiz(l[0].id))}.`]); }
+  return {titular, general, todos, ult};
+}
+const TONO = {mal: 'Problema', ojo: 'Ojo', '': ''};
+function abrirAnalisis() {
+  const A = analizar(), u = ritmo().u, cols = A.ult + 2, pos = e => e === 9 ? A.ult + 1 : e, marca = i => i === A.ult + 1 ? 'Post' : u === 'm' || u === 'i' ? i : i + 1;
+  abierta = null; dlg.setAttribute('aria-labelledby', 'ana-titulo');
+  const barra = x => x.t ? `<div class="pista" style="--n:${cols}" aria-hidden="true">${Array.from({length: cols}, (_, i) => `<i class="${i >= pos(x.b) ? 'ya' : i >= pos(x.a) ? 'pre' : ''}">${marca(i)}</i>`).join('')}</div>` : '';
+  const filaA = x => `<li class="ana"><img alt="" src="${arte(x.id)}"><div><p class="ana-nom"><button class="enlace" data-ficha="${x.id}">${esc(nombre(x.id))}</button>${x.tono ? `<span class="tono ${x.tono}">${x.tono === 'mal' ? 'Llega tarde' : 'Ojo'}</span>` : ''}</p>${barra(x)}<p>${esc(x.t ? x.t.join(' ') : 'No tengo datos fiables de cuándo se consigue en este juego.')}</p></div></li>`;
+  const grupo = (t, l) => l.length ? `<h3>${t}</h3><ul class="anas">${l.map(filaA).join('')}</ul>` : '';
+  const eje = {m: 'Los números son las medallas que llevas', i: 'Los números son las islas que has completado', z: 'Los números son las zonas de Hisui, en orden: ' + HISUI.join(', '), h: 'Los números son los tramos de la historia, del principio al final'}[u];
+  dlg.innerHTML = `<div class="ficha-cab"><div><h2 id="ana-titulo">${esc(A.titular)}</h2><p class="ana-sub">Análisis de tu equipo en Pokémon ${esc(g.n)}</p></div><button class="cerrar" data-cerrar aria-label="Cerrar">×</button></div>
+    <div class="ficha-cuerpo"><ul class="avisos">${A.general.map(([k, t]) => `<li class="${k}">${k ? `<strong>${TONO[k]}:</strong> ` : ''}${esc(t)}</li>`).join('')}</ul>
+    <p class="leyenda"><span><i class="l-pre"></i>Tienes a la familia, sin evolucionar</span><span><i class="l-ya"></i>Tienes al elegido</span></p><p class="nota">${eje}.</p>
+    ${grupo('Titulares', A.todos.filter(x => x.i < TITULARES))}${grupo('Reserva', A.todos.filter(x => x.i >= TITULARES))}
+    <p class="nota">Son momentos aproximados: lo más pronto que se suele poder, siguiendo el orden normal de la historia y con un equipo de nivel medio.${/^escarlata|^purpura/.test(g.k) ? ' Aquí el mapa es abierto: he usado el orden recomendado por nivel.' : /^diamante-|^perla-/.test(g.k) ? ' En las Grutas del Subsuelo salen más especies según avanzas, así que alguna puede tardar más de lo que pone.' : ''}</p></div>`;
+  if (!dlg.open) dlg.showModal(); dlg.querySelector('.ficha-cuerpo').scrollTop = 0;
+}
+/** Resumen al lado del equipo, cuando están los seis titulares. */
+const resumen = () => ritmo() && equipo.slice(0, TITULARES).every(Boolean) ? `<div class="resumen"><h3>${esc(analizar().titular)}</h3><button class="btn" data-analisis>Ver análisis del equipo</button></div>` : '';
+
 /** Lo que hay que tener en cuenta de los elegidos. */
 function plan() {
   const l = equipo.filter(Boolean).map(id => { const f = ficha(id); if (!f) return null;
@@ -240,7 +317,7 @@ function pintarEquipo() {
     ? (equipo[activo] ? `Elige otro Pokémon para sustituir a ${nombre(equipo[activo])}, o pulsa otro hueco para intercambiarlos.` : `El próximo que elijas irá a ${sitio(activo)}.`)
     : t + r === TOTAL ? 'Equipo completo. Pulsa uno para sustituirlo o cambiarlo de sitio.' : 'Pulsa un Pokémon de la lista para añadirlo al primer hueco libre.';
   $('.equipo').innerHTML = `<h2>Titulares <span>${t}/6</span></h2><div class="huecos">${[0,1,2,3,4,5].map(h).join('')}</div>
-    <h2>Reserva <span>${r}/3</span></h2><div class="huecos reserva">${[6,7,8].map(h).join('')}</div><p class="ayuda">${esc(ayuda)}</p>${plan()}`;
+    <h2>Reserva <span>${r}/3</span></h2><div class="huecos reserva">${[6,7,8].map(h).join('')}</div><p class="ayuda">${esc(ayuda)}</p>${resumen()}${plan()}`;
   $('[data-vaciar]').disabled = $('[data-copiar]').disabled = $('[data-exportar]').disabled = !(t + r);
 }
 
@@ -312,6 +389,7 @@ app.addEventListener('click', e => {
   const d = b.dataset;
   if (d.juego) location.hash = d.juego;
   else if ('volver' in d) location.hash = '';
+  else if ('analisis' in d) abrirAnalisis();
   else if (d.ficha) abrirFicha(+d.ficha);
   else if (d.mon) elegir(+d.mon);
   else if (d.quitar) { equipo[+d.quitar] = null; activo = null; cambio(); $(`[data-hueco="${d.quitar}"]`).focus({preventScroll: true}); }
