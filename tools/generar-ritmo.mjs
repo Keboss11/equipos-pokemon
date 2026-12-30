@@ -1,14 +1,15 @@
 // Añade a cada guia/<juego>.js en qué momento de la aventura se puede tener cada Pokémon.
 // Uso: node tools/generar-ritmo.mjs, siempre después de generar-guia.mjs.
 // En cada ficha, c: [etapa, vía, dato]. Vía 0: capturarlo (dato: fila de «r»); 1: evolucionarlo (dato: 1 si pide más nivel del que
-// se suele tener en la Liga); 2: criarlo. En el juego, h: {u: unidad, n: niveles, s: grupos de los que solo se puede tener uno}.
+// se suele tener en la Liga); 2: criarlo. Si hace falta un objeto, siguen su nombre, la fila de donde sale (o el Pokémon que lo
+// lleva, en negativo), si es seguro (0), depende de la suerte (1) o está en un DLC (2) y, si la hay, la fila de otra forma más temprana pero poco segura. En el juego, h: {u: unidad, n: niveles, s: grupos de los que solo se puede tener uno}.
 import fs from 'node:fs';
-import {RITMO, SOLO_UNO, UNICOS, TOPE_GALAR, ALA} from './guia/ritmo.mjs';
+import {RITMO, SOLO_UNO, UNICOS, TOPE_GALAR, ALA, OBJETOS, SUERTE} from './guia/ritmo.mjs';
 globalThis.window = {};
 const leer = f => (0, eval)(fs.readFileSync(f, 'utf8'));
 leer('datos.js'); const {games, mons} = window.DATOS; for (const g of games) leer(`guia/${g.k}.js`);
 // Nombres en inglés de las especies que se citan en ritmo.mjs, por número
-const SP = {bulbasaur: 1, charmander: 4, squirtle: 7, hitmonlee: 106, hitmonchan: 107, 'mr-mime': 122, eevee: 133, omanyte: 138, kabuto: 140, aerodactyl: 142, chikorita: 152, cyndaquil: 155, totodile: 158, lugia: 249, 'ho-oh': 250, treecko: 252, torchic: 255, mudkip: 258, lileep: 345, latias: 380, latios: 381, anorith: 347, turtwig: 387, chimchar: 390, piplup: 393, cranidos: 408, shieldon: 410, snivy: 495, tepig: 498, oshawott: 501, tirtouga: 564, archen: 566, volcarona: 637, uxie: 480, mesprit: 481, azelf: 482, dialga: 483, palkia: 484, heatran: 485, regigigas: 486, giratina: 487, cresselia: 488, darkrai: 491, shaymin: 492, arceus: 493, tornadus: 641, thundurus: 642, landorus: 645, enamorus: 905, xerneas: 716, yveltal: 717, cobalion: 638, virizion: 640, chespin: 650, fennekin: 653, froakie: 656, tyrunt: 696, amaura: 698, zygarde: 718, rowlet: 722, litten: 725, popplio: 728, necrozma: 800, grookey: 810, scorbunny: 813, sobble: 816, sprigatito: 906, fuecoco: 909, quaxly: 912};
+const SP = {bulbasaur: 1, charmander: 4, squirtle: 7, hitmonlee: 106, hitmonchan: 107, 'mr-mime': 122, lapras: 131, eevee: 133, omanyte: 138, kabuto: 140, aerodactyl: 142, chikorita: 152, cyndaquil: 155, totodile: 158, lugia: 249, 'ho-oh': 250, treecko: 252, torchic: 255, mudkip: 258, lileep: 345, latias: 380, latios: 381, anorith: 347, turtwig: 387, chimchar: 390, piplup: 393, cranidos: 408, shieldon: 410, snivy: 495, tepig: 498, oshawott: 501, tirtouga: 564, archen: 566, volcarona: 637, uxie: 480, mesprit: 481, azelf: 482, dialga: 483, palkia: 484, heatran: 485, regigigas: 486, giratina: 487, cresselia: 488, darkrai: 491, shaymin: 492, arceus: 493, tornadus: 641, thundurus: 642, landorus: 645, enamorus: 905, xerneas: 716, yveltal: 717, cobalion: 638, virizion: 640, chespin: 650, fennekin: 653, froakie: 656, tyrunt: 696, amaura: 698, zygarde: 718, rowlet: 722, litten: 725, popplio: 728, necrozma: 800, grookey: 810, scorbunny: 813, sobble: 816, sprigatito: 906, fuecoco: 909, quaxly: 912};
 const num = s => SP[s] || (() => { throw Error('Especie: ' + s); })();
 const faltan = [], POST = 9;
 
@@ -36,9 +37,17 @@ for (const g of games) {
     const lejos = !/egalo|nico|Intercambio|rrante/.test(m) && z < POST && r[3] > J.niv[z] + 6 ? porNivel(r[3] - 6) : 0;
     return Math.max(z, metodo(m, n, id), tope, lejos);
   };
-  const cuando = q => { if (typeof q === 'number') return q; let m; if (m = q.match(/^Tras la (\d)\.ª isla/)) return +m[1]; if (m = q.match(/^(\d)\.ª isla/)) return m[1] - 1; return /DLC/.test(q) ? 0 : 0; };
+  const cuando = q => { if (typeof q === 'number') return q; let m; if (m = q.match(/^Tras la (\d)\.ª isla/)) return +m[1]; if (m = q.match(/^(\d)\.ª isla/)) return m[1] - 1; return null; };
   const M = {};
-  const objeto = n => { const o = G.o[n]; if (!o) return 0; const l = [...o[0].map(r => cuando(r[2])), ...o[1].map(([h]) => M[h]?.[0] ?? POST)]; return l.length ? Math.min(...l) : 0; };
+  const objeto = n => { const o = G.o[n]; if (!o) return 0; 
+    const l = o[0].map((r, i) => { const [z, c, q] = r, e = cuando(q) ?? OBJETOS.find(([k, a, b]) => k.test(g.k) && a.test(z) && b.test(c))?.[3] ?? deZona(z) ?? null;
+      const dlc = /DLC/.test(q), sue = SUERTE.test(c) && z !== 'Subsuelo'; return {e: e ?? 0, i, s: e === null || dlc || sue, dlc, sue}; });
+    for (const [h, pct] of o[1]) l.push({e: M[h]?.[0] ?? POST, i: -h, s: pct < 5, sue: true});
+    if (!l.length) return null;
+    const min = a => a.reduce((m, x) => !m || x.e < m.e ? x : m, null), seguro = min(l.filter(x => !x.s && x.e < POST)), azar = min(l.filter(x => x.s && !x.dlc && x.e < POST)) || min(l.filter(x => x.dlc && x.e < POST)), pronto = min(l.filter(x => x.s && x.sue && !x.dlc && x.e < POST));
+    // Sin momento conocido no se puede prometer que llegue pronto: se cuenta a mitad de la aventura.
+    const x = seguro || (azar ? {...azar, e: Math.max(azar.e, Math.ceil(ult / 2))} : min(l));
+    return {e: x.e, d: [n, x.i, x === seguro || x.e === POST ? 0 : x.dlc ? 2 : 1, ...(seguro && pronto && pronto.e < seguro.e ? [pronto.i] : [])]}; };
   const pon = (id, v) => { const a = M[id]; if (!a || v[0] < a[0]) { M[id] = v; return true; } return false; };
   // Primero sin el DLC; lo del DLC solo cuenta para lo que no se consigue antes de otra forma.
   const dlc = r => r[5] >= 0 && /DLC|máscara turquesa|disco índigo/.test(T[r[5]]);
@@ -48,13 +57,13 @@ for (const g of games) {
     const f = G.p[id], pre = f.e && f.e[0];
     if (pre && M[pre] && !f.i) {
       const t = f.e[1], formas = t.split(', o '), niv = +(t.match(/nivel (\d+)/)?.[1] || 0), lugar = formas.length === 1 && t.match(/^Subiendo un nivel en ([^,]+)/)?.[1];
-      let e = M[pre][0], fuera = 0;
+      let e = M[pre][0], fuera = 0, ob = [];
       if (e < POST) {
         if (niv) { e = Math.max(e, porNivel(niv)); fuera = +(niv > J.niv[ult]); }
         if (lugar) e = Math.max(e, deZona(lugar) ?? 0);
-        if (f.e[3]?.length && formas.length === 1) e = Math.max(e, ...f.e[3].map(objeto));
+        if (f.e[3]?.length && formas.length === 1) for (const n of f.e[3]) { const x = objeto(n); if (!x) continue; if (!ob.length || x.e > e) ob = x.d; e = Math.max(e, x.e); }
       }
-      if (pon(id, fuera ? [e, 1, 1] : [e, 1])) cambia = true;
+      if (pon(id, ob.length ? [e, 1, fuera, ...ob] : fuera ? [e, 1, 1] : [e, 1])) cambia = true;
     }
     if (f.h && M[f.h[0]] && pon(id, [M[f.h[0]][0], 2])) cambia = true;
   } }

@@ -233,7 +233,7 @@ const hasta = e => { const u = ritmo().u; return e === 9 ? 'el postgame' : u ===
 const y = l => l.length > 1 ? l.slice(0, -1).join(', ') + (/^h?i(?![ae])/i.test(l.at(-1)) ? ' e ' : ' y ') + l.at(-1) : l[0];
 /** Pasos hasta un Pokémon, del primero que se consigue al elegido: [{id, e}]. */
 function camino(id) {
-  const l = []; for (let i = id, f; (f = ficha(i))?.c && !l.some(x => x.id === i);) { l.unshift({id: i, e: f.c[0], via: f.c[1], dato: f.c[2]}); if (!f.c[1] && !(f.e?.[0] && ficha(f.e[0])?.c?.[0] < f.c[0])) break; i = f.c[1] === 2 ? f.h[0] : f.e[0]; }
+  const l = []; for (let i = id, f; (f = ficha(i))?.c && !l.some(x => x.id === i);) { l.unshift({id: i, e: f.c[0], via: f.c[1], dato: f.c[2], ob: f.c.slice(3)}); if (!f.c[1] && !(f.e?.[0] && ficha(f.e[0])?.c?.[0] < f.c[0])) break; i = f.c[1] === 2 ? f.h[0] : f.e[0]; }
   return l;
 }
 const raiz = id => { let i = id; for (let f; (f = ficha(i))?.e?.[0];) i = f.e[0]; return i; };
@@ -255,6 +255,12 @@ function analizar() {
       else if (fin.e > desde.e) { if (frac(fin.e) > .65) { tono ||= 'ojo'; t.push(niv && fin.via === 1 ? `Tarda en ser ${yo}: evoluciona al nivel ${niv}, ${etapa(fin.e)}.` : `No pasa a ${yo} hasta ${hasta(fin.e)}.`); } else t.push(`Pasa a ${yo} ${etapa(fin.e)}.`); }
       else if (desde.id !== id && !corte && frac(desde.e) <= .65) t.push(`Ya puede pasar a ${yo} en ese tramo.`);
     }
+    // De dónde sale lo que hace falta para evolucionar
+    for (const x of l.slice(l.indexOf(desde) + 1)) if (x.ob.length && x.e !== 9) {
+      const [n, i_, azar, otra] = x.ob, o = window.GUIA[g.k].o[n], sitio_ = i => i < 0 ? `a veces lo lleva ${nombre(-i)} salvaje` : `${o[0][i][0]} (${o[0][i][1][0].toLowerCase() + o[0][i][1].slice(1)})`;
+      t.push(azar ? `Para ser ${nombre(x.id)} necesita ${n}, ${azar === 2 ? 'que está en un DLC' : 'que no es seguro'}: ${sitio_(i_)}.` : `Para ser ${nombre(x.id)} necesita ${n}: ${sitio_(i_)}.`); if (azar) tono ||= 'ojo';
+      if (otra !== undefined) t.push(`Antes solo con suerte, dinero o ayuda: ${sitio_(otra)}.`);
+    }
     if (corte) { const a = nombre(ficha(corte.id).e[0]); tono ||= 'ojo'; t.push(`Pide intercambio: sin otra persona se queda en ${a}.`); }
     if (r && desde.e !== 9) { const c = r[5] >= 0 ? T[r[5]] : ''; if (/DLC|máscara turquesa/.test(c)) { tono ||= 'ojo'; t.push('Hace falta el DLC.'); } if (r[2] && r[2] < 5) { tono ||= 'ojo'; t.push(`Es muy raro ahí: ${base} sale un ${r[2]} % de las veces (${T[r[0]]}).`); } }
     return {id, i, a: desde.e, b: fin.e, t, tono, base: desde.id, medias: desde.e !== 9 && (fin.e === 9 || (fin.dato === 1 && fin.via === 1))};
@@ -262,10 +268,11 @@ function analizar() {
   const todos = equipo.map((id, i) => id && uno(id, i)).filter(Boolean), tit = todos.filter(x => x.i < TITULARES), res = todos.filter(x => x.i >= TITULARES), con = tit.filter(x => x.t);
   const n = l => y(l.map(x => nombre(x.id))), general = [];
   // Cuándo está completo
-  const post = con.filter(x => x.a === 9), antes = con.filter(x => x.a !== 9), tope = antes.length ? Math.max(...antes.map(x => x.a)) : 9;
-  const titular = post.length ? `${post.length === 1 ? 'Un titular no llega' : `${post.length} titulares no llegan`} hasta el postgame` : con.length < tit.length ? 'Faltan datos de algún titular' : `Tienes a los seis titulares ${etapa(tope)}`;
+  const post = con.filter(x => x.a === 9), antes = con.filter(x => x.a !== 9), tope = antes.length ? Math.max(...antes.map(x => x.a)) : 9, hechos = antes.length ? Math.max(...antes.map(x => x.medias ? 9 : x.b)) : 9;
+  const titular = post.length ? `${post.length === 1 ? 'Un titular no llega' : `${post.length} titulares no llegan`} hasta el postgame` : con.length < tit.length ? 'Faltan datos de algún titular' : hechos === 9 ? 'Alguno no terminará de evolucionar antes de la Liga' : `Titulares al completo ${etapa(hechos)}`;
   if (post.length) general.push(['mal', `${n(post)}: solo en el postgame. Para la historia te ${antes.length === 1 ? 'queda un titular' : `quedan ${antes.length} titulares`}${antes.length ? `, y los tienes todos ${etapa(tope)}` : ''}.`]);
   if (antes.length) {
+    if (!post.length && hechos > tope) general.push(['', `Tienes a los seis ${etapa(tope)}, pero alguno todavía sin evolucionar.`]);
     const pronto = antes.filter(x => frac(x.a) <= .13);
     general.push(pronto.length ? ['', `Para empezar tienes a ${y(pronto.map(x => nombre(x.base)))}.`] : ['ojo', `Ninguno se consigue al principio: el primero es ${nombre(antes.reduce((m, x) => x.a < m.a ? x : m).base)}, ${etapa(Math.min(...antes.map(x => x.a)))}. Hasta entonces tendrás que llevar a otros.`]);
     const ultimos = antes.filter(x => x.a === tope && frac(tope) > .65); if (ultimos.length) general.push(['ojo', `${n(ultimos)} ${ultimos.length === 1 ? 'es el último en llegar' : 'son los últimos en llegar'}, ${etapa(tope)}.`]);

@@ -92,17 +92,17 @@ const GALAR = z(
   '',
   `Ciudad Puntera|Planta Eléctrica|${R(10)}`);
 const PALDEA = z(
-  'Pueblo Cahíz|Academia|Gruta Caleta|Toda Paldea|Teraincursiones|Área 1 (Sur)|Área 2 (Sur)|Área 3 (Sur)',
-  'Área 4 (Sur)|Área 5 (Sur)|Área 1 (Este)|Área 2 (Este)|Área 1 (Oeste)|Ciudad Cántara',
+  'Pueblo Cahíz|Pueblo Pirotín|Academia|Gruta Caleta|Toda Paldea|Teraincursiones|Área 1 (Sur)|Área 2 (Sur)|Área 3 (Sur)',
+  'Área 4 (Sur)|Área 5 (Sur)|Área 1 (Este)|Área 2 (Este)|Área 1 (Oeste)|Pueblo Altamía',
   'Mar Meridional de Paldea|Mar Occidental de Paldea',
-  'Área 3 (Este)|Área 2 (Oeste)|Desierto Rostiz|Mar Oriental de Paldea',
-  'Área 3 (Oeste)',
+  'Área 3 (Este)|Área 2 (Oeste)|Desierto Rostiz|Ciudad Cántara|Mar Oriental de Paldea',
+  'Área 3 (Oeste)|Bosquejada',
   'Área 3 (Norte)|Alameda Socarrada',
-  'Área 6 (Sur)|Área 1 (Norte)|Área 2 (Norte)|Lago Cazola|Sierra Napada|Mar Septentrional de Paldea|Pueblo Pirotín|Sima de Alforno',
+  'Área 6 (Sur)|Área 1 (Norte)|Área 2 (Norte)|Lago Cazola|Sierra Napada|Mar Septentrional de Paldea|Gruta Vestura|Pueblo Hozkailu|Sima de Alforno',
   'foso de Paldea|Liga Pokémon',
   'Área Cero');
-PALDEA[1] += '|Colina Manzanar|Lago Cristalino|Desfiladero del Cuerno|Carretera de Noroteo|Parque de los compatrones|Ribera Confluencia|Monte Ogro|Senda Jarana|Pradera Glicina|Campos Prístinos de Noroteo|Elíseo Baldío|Paso del Averno|centro cultural de Noroteo|Cueva Aguafría|Fauces del Ogro|Bosquejada|Soto Sempiterno|Gruta Vestura|Gruta del Pavor|Laberinto Lumbre|Gruta Electrorroca';
-PALDEA[9] = 'Academia Arándano|Área Costera|Área Árida|Área Escarpada|Área Polar';
+PALDEA[1] += '|Colina Manzanar|Lago Cristalino|Desfiladero del Cuerno|Carretera de Noroteo|Parque de los compatrones|Ribera Confluencia|Monte Ogro|Senda Jarana|Pradera Glicina|Campos Prístinos de Noroteo|Elíseo Baldío|Paso del Averno|centro cultural de Noroteo|Cueva Aguafría|Fauces del Ogro|Soto Sempiterno|Gruta del Pavor';
+PALDEA[9] = 'Academia Arándano|Laberinto Lumbre|Gruta Electrorroca|Área Costera|Área Árida|Área Escarpada|Área Polar';
 const LUMINALIA = z(
   'Distrito Azul|Distrito Verde|Distrito Rojo|Distrito Amarillo|Distrito Rosa|Zona salvaje 1|Zona salvaje 2|Zona salvaje 3|Zona salvaje 4',
   'Luminalia|Casa antigua|Zona salvaje 5|Zona salvaje 6|Zona salvaje 7|Zona salvaje 8',
@@ -122,8 +122,8 @@ export const RITMO = {
   rojo: juego('m', [14, 21, 24, 29, 43, 43, 47, 50, 56], KANTO, K, {'mr-mime': 2}),
   'rojo-fuego': juego('m', [14, 21, 24, 29, 43, 43, 47, 50, 56], KANTO, K, {'mr-mime': 2}),
   'lets-go-pikachu': juego('m', [12, 19, 26, 34, 44, 44, 48, 50, 54], KANTO, [[/en el agua/, 5], [/^Bloquea/, 4], [/volando/, 9]]),
-  oro: juego('m', [11, 16, 20, 25, 30, 35, 35, 40, 47], JOHTO, J, {eevee: 3}),
-  'oro-heartgold': juego('m', [13, 17, 20, 25, 31, 35, 35, 41, 47], JOHTO, J, {eevee: 3}),
+  oro: juego('m', [11, 16, 20, 25, 30, 35, 35, 40, 47], JOHTO, J, {eevee: 3, lapras: 4}),
+  'oro-heartgold': juego('m', [13, 17, 20, 25, 31, 35, 35, 41, 47], JOHTO, J, {eevee: 3, lapras: 4}),
   rubi: juego('m', [15, 18, 24, 29, 31, 33, 42, 45, 54], HOENN, H, {lileep: 4, anorith: 4, latias: 9, latios: 9}),
   'rubi-omega': juego('m', [14, 16, 21, 28, 30, 35, 45, 46, 55], HOENN, H, {lileep: 4, anorith: 4, 'ho-oh': 7, lugia: 7}),
   diamante: juego('m', [14, 22, 30, 32, 36, 39, 42, 49, 60], SINNOH, S),
@@ -144,6 +144,16 @@ for (const [a, l] of Object.entries({rojo: ['azul', 'amarillo'], 'rojo-fuego': [
 export const ALA = {oro: {lugia: 9}, plata: {'ho-oh': 9, lugia: 8}, cristal: {lugia: 9, 'ho-oh': 8}, 'oro-heartgold': {lugia: 9, 'ho-oh': 8}, 'plata-soulsilver': {'ho-oh': 9, lugia: 8}};
 /** Nivel máximo que se puede capturar en Espada y Escudo con cada número de medallas. */
 export const TOPE_GALAR = [20, 25, 30, 35, 40, 45, 50, 55, 100];
+
+/** Sitios de objetos sin momento en la tabla: [juegos, lugar, cómo, etapa]. Lo que no esté aquí ni sea una zona conocida no cuenta como seguro. */
+export const OBJETOS = [
+  [/^cristal/, /^Ruinas Alfa/, /Aerodactyl/, 4],
+  [/^arceus/, /^Villa Jubileo|^Distorsiones|^Montones de hojas|^Rocas con/, /./, 1], [/^arceus/, /^Todo Hisui/, /Ursaluna/, 1], [/^arceus/, /^Fuente de las Hadas/, /./, 3], [/^arceus/, /^Desfiladero Alud|^Montones de nieve/, /./, 4],
+  [/^escarlata|^purpura/, /^Ciudad (Cántara|Leudal|Meseta)/, /tienda/, 3], [/^escarlata|^purpura/, /^Academia (Naranja|Uva)|^Pueblo Marinada|^Pokédex de (Paldea|Noroteo)/, /./, 3], [/^escarlata|^purpura/, /^Ciudad Leudal/, /suelo/, 2], [/^escarlata|^purpura/, /^Área Cero/, /./, 8], [/^escarlata|^purpura/, /^Pueblo Veta/, /./, 2], [/^escarlata|^purpura/, /^Pokédex de Arándano/, /./, 9],
+  [/^za/, /^Avenida|^Bulevar/, /./, 1], [/^za/, /^Quasartico|^Misiones/, /./, 2], [/^za/, /^Construcciones/, /./, 3], [/^ultra/, /^Ultragenerador/, /./, 3],
+];
+/** Depende de la suerte, de otra persona o de juntar mucho dinero: solo cuenta si no hay otra manera antes del postgame. */
+export const SUERTE = /al azar|Recogida|amigo|acompañante|tu madre|brillan|islas? de las cuevas/;
 
 /** De cada grupo solo se puede tener uno por partida: [juegos, especies base, motivo, ¿se arregla criando?]. */
 export const SOLO_UNO = [
